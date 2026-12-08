@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  core-tests:
+    name: ScatterCore 테스트
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: swift test
+        working-directory: Packages/ScatterCore
+        run: swift test
+
+  app-build:
+    name: 앱 빌드 (${{ matrix.name }})
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            destination: platform=macOS
+          - name: iOS Simulator
+            destination: generic/platform=iOS Simulator
+    steps:
+      - uses: actions/checkout@v4
+      - name: xcodebuild
+        run: |
+          xcodebuild build \
+            -project Scatter.xcodeproj \
+            -scheme Scatter \
+            -destination '${{ matrix.destination }}' \
+            CODE_SIGNING_ALLOWED=NO
