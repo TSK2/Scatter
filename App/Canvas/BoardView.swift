@@ -1,13 +1,15 @@
 import ScatterCore
 import SwiftUI
 
-/// 보드 화면: 무한 캔버스 위에 영역 → 연결선 → 노트 순서로 그린다.
+/// 보드 화면: 무한 캔버스 위에 영역 → 연결선 → 노트 → 선택 핸들 순서로 그린다.
 ///
 /// 조작 (docs/06-ui-ux.md)
-/// - 빈 곳 더블클릭/더블탭: 새 노트 · 노트 더블클릭: 편집 · Return/Esc/빈 곳 클릭: 편집 끝
+/// - 빈 곳 두 번 클릭/탭: 새 노트 · 노트 두 번 클릭: 편집 · Return/Esc/빈 곳 클릭: 편집 끝
 /// - 노트 드래그: 이동 (선택된 노트 전부) · 다른 노트 위에 놓기: 연결 토글 (⌥: 화살표 연결)
-/// - ⇧/⌘ 클릭: 선택 추가 · Delete: 삭제 · ⌘Z / ⇧⌘Z: 실행 취소 / 다시 실행
-/// - 빈 곳 드래그·두 손가락 스크롤: 화면 이동 · 핀치·⌘+스크롤: 확대/축소
+/// - 선택한 노트의 오른쪽 핸들: 너비 조절 · 아래 🔗 핸들을 다른 노트로 끌기: 연결 토글
+/// - macOS 빈 곳 드래그: 사각형 선택 · iPad: 선택 모드를 켜면 사각형 선택, 끄면 화면 이동
+/// - ⇧/⌘ 클릭: 선택 추가 · Delete: 삭제 · ⌘C/⌘X/⌘V/⌘D/⌘A · ⌘Z / ⇧⌘Z
+/// - 두 손가락 스크롤: 화면 이동 · 핀치·⌘+스크롤: 확대/축소
 struct BoardView: View {
     static let space = "board"
 
@@ -26,12 +28,19 @@ struct BoardView: View {
     @State var editStart: Board?
     @State var noteDrag: NoteDrag?
     @State var lastBackgroundTap: BackgroundTap?
+    @State var panDrag: CGSize = .zero
+    @State var marquee: Marquee?
+    @State var resizing: Resizing?
+    @State var linkDrag: LinkDrag?
+    /// iPad: 켜면 빈 곳 드래그가 화면 이동 대신 사각형 선택
+    @State var selectMode = false
+    /// 같은 클립을 여러 번 붙여넣을 때 조금씩 비켜 놓기 위한 횟수
+    @State var pasteCount = 0
     @State var undoBox = UndoBox()
-    @State var pngFile: PNGFile?
-    @State var isExportingPNG = false
+    @State var exportFile: ExportFile?
+    @State var isExporting = false
     @FocusState var focusedNote: String?
 
-    @GestureState var panTranslation: CGSize = .zero
     @GestureState var pinchScale: CGFloat = 1
 
     struct NoteDrag: Equatable {
@@ -46,15 +55,41 @@ struct BoardView: View {
         var location: CGPoint
     }
 
+    struct Marquee: Equatable {
+        var start: CGPoint
+        var end: CGPoint
+        var rect: CGRect {
+            CGRect(x: min(start.x, end.x), y: min(start.y, end.y),
+                   width: abs(end.x - start.x), height: abs(end.y - start.y))
+        }
+    }
+
+    struct Resizing {
+        var id: String
+        var startWidth: Double
+        var before: Board
+    }
+
+    struct LinkDrag: Equatable {
+        var from: String
+        var location: CGPoint
+    }
+
     var board: Board { document.board }
+
+    /// 빈 곳 드래그가 사각형 선택인지 (아니면 화면 이동)
+    var dragSelects: Bool {
+        #if os(macOS)
+        true
+        #else
+        selectMode
+        #endif
+    }
 
     /// 제스처 진행 중인 값까지 반영한 현재 카메라.
     var liveCamera: Camera {
         Camera(
-            pan: CGSize(
-                width: camera.pan.width + panTranslation.width,
-                height: camera.pan.height + panTranslation.height
-            ),
+            pan: CGSize(width: camera.pan.width + panDrag.width, height: camera.pan.height + panDrag.height),
             zoom: Camera.clamp(camera.zoom * pinchScale)
         )
     }
@@ -97,6 +132,9 @@ struct BoardView: View {
                 }
             }
 
+            selectionHandles(rects)
+            overlays(rects)
+
             if board.notes.isEmpty {
                 emptyHint
             }
@@ -107,6 +145,7 @@ struct BoardView: View {
         .clipped()
         .toolbar { toolbarContent }
         .navigationTitle(board.meta.title)
+        .focusedSceneValue(\.boardActions, boardActions)
         .onAppear(perform: connectUndo)
         .onChange(of: undoManager) { connectUndo() }
         .onChange(of: focusedNote) { _, newValue in
@@ -114,11 +153,11 @@ struct BoardView: View {
             if newValue == nil, editingID != nil { endEditing() }
         }
         .fileExporter(
-            isPresented: $isExportingPNG,
-            document: pngFile,
-            contentType: .png,
+            isPresented: $isExporting,
+            document: exportFile,
+            contentType: exportFile?.contentType ?? .png,
             defaultFilename: board.meta.title
-        ) { _ in pngFile = nil }
+        ) { _ in exportFile = nil }
     }
 
     // MARK: - 화면 요소
@@ -127,7 +166,7 @@ struct BoardView: View {
         Rectangle()
             .fill(.background)
             .contentShape(Rectangle())
-            .gesture(panGesture)
+            .gesture(backgroundDragGesture)
             // 한 번 탭 / 두 번 탭을 직접 구분한다. (SwiftUI의 count: 2 탭 제스처는
             // 한 번 탭 제스처와 같이 붙이면 iPad에서 인식되지 않았다)
             .simultaneousGesture(
@@ -171,6 +210,58 @@ struct BoardView: View {
         }
     }
 
+    /// 노트 하나가 선택돼 있을 때: 오른쪽 너비 핸들, 아래 연결 핸들 (화면 크기 고정, 터치 영역 44pt)
+    @ViewBuilder
+    private func selectionHandles(_ rects: [String: CGRect]) -> some View {
+        if selection.count == 1, let id = selection.first, editingID == nil, noteDrag == nil,
+           let r = rects[id]
+        {
+            Capsule()
+                .fill(Color.accentColor)
+                .frame(width: 6, height: 22)
+                .frame(width: 28, height: 44)
+                .contentShape(Rectangle())
+                .position(x: r.maxX + 3, y: r.midY)
+                .gesture(resizeGesture(id))
+                .accessibilityIdentifier("handle.resize")
+                .accessibilityLabel("너비 조절")
+
+            if linkDrag == nil {
+                Image(systemName: "link.circle.fill")
+                    .font(.system(size: 20))
+                    .foregroundStyle(.white, Color.accentColor)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+                    .position(x: r.midX, y: r.maxY + 18)
+                    .gesture(linkHandleGesture(id))
+                    .accessibilityIdentifier("handle.link")
+                    .accessibilityLabel("연결 핸들")
+            }
+        }
+    }
+
+    /// 드래그 중 임시 표시: 연결 핸들에서 나온 선, 사각형 선택 영역
+    @ViewBuilder
+    private func overlays(_ rects: [String: CGRect]) -> some View {
+        if let drag = linkDrag, let r = rects[drag.from] {
+            Path { p in
+                p.move(to: CGPoint(x: r.midX, y: r.midY))
+                p.addLine(to: drag.location)
+            }
+            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [4, 4]))
+            .allowsHitTesting(false)
+        }
+        if let m = marquee {
+            let r = m.rect
+            Rectangle()
+                .fill(Color.accentColor.opacity(0.1))
+                .stroke(Color.accentColor, lineWidth: 1)
+                .frame(width: r.width, height: r.height)
+                .offset(x: r.minX, y: r.minY)
+                .allowsHitTesting(false)
+        }
+    }
+
     private var emptyHint: some View {
         VStack(spacing: 8) {
             Image(systemName: "scribble.variable")
@@ -192,9 +283,18 @@ struct BoardView: View {
                 createNote(atScreen: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2))
             }
 
+            #if os(iOS)
+            Toggle(isOn: $selectMode) {
+                Label("선택 모드", systemImage: "rectangle.dashed")
+            }
+            .help("켜면 빈 곳을 끌어 여러 노트를 선택")
+            #endif
+
             Button("삭제", systemImage: "trash") { deleteSelection() }
                 .keyboardShortcut(.delete, modifiers: [])
                 .disabled(selection.isEmpty || editingID != nil)
+
+            editMenu
 
             Text("\(Int((liveCamera.zoom * 100).rounded()))%")
                 .monospacedDigit()
@@ -211,9 +311,59 @@ struct BoardView: View {
             Button("전체 보기", systemImage: "arrow.up.left.and.arrow.down.right") { fitToContent() }
                 .keyboardShortcut("1", modifiers: .command)
 
-            Button("PNG로 내보내기", systemImage: "square.and.arrow.up") { exportPNG() }
-                .disabled(board.notes.isEmpty)
+            Menu("내보내기", systemImage: "square.and.arrow.up") {
+                Button("PNG 이미지") { exportPNG() }
+                Button("SVG 벡터") { exportSVG() }
+            }
+            .disabled(board.notes.isEmpty)
         }
+    }
+
+    /// 터치 사용자를 위한 편집 메뉴 (키보드 단축키는 메뉴 막대 명령에 있음)
+    private var editMenu: some View {
+        Menu("편집", systemImage: "ellipsis.circle") {
+            Button("복사하기", systemImage: "doc.on.doc") { copySelection() }
+                .disabled(selection.isEmpty)
+            Button("오려두기", systemImage: "scissors") { cutSelection() }
+                .disabled(selection.isEmpty)
+            Button("붙여넣기", systemImage: "doc.on.clipboard") { paste() }
+            Button("복제", systemImage: "plus.square.on.square") { duplicateSelection() }
+                .disabled(selection.isEmpty)
+            Button("모두 선택", systemImage: "checkmark.circle") { selectAll() }
+                .disabled(board.notes.isEmpty)
+            Divider()
+            Menu("연결 모양") {
+                Button("점선") { setLinkStyle(kind: .dotted) }
+                Button("실선") { setLinkStyle(kind: .solid) }
+                Divider()
+                Button("화살표 없음") { setLinkStyle(arrow: LinkArrow.none) }
+                Button("화살표 →") { setLinkStyle(arrow: .forward) }
+                Button("화살표 ←") { setLinkStyle(arrow: .backward) }
+                Button("양방향 화살표 ↔") { setLinkStyle(arrow: .both) }
+            }
+            .disabled(selection.count < 2)
+        }
+        .accessibilityIdentifier("menu.edit")
+    }
+
+    /// 메뉴 막대 명령에 넘겨줄 동작들
+    private var boardActions: BoardActions {
+        BoardActions(
+            hasSelection: !selection.isEmpty,
+            selectionCount: selection.count,
+            isEditing: editingID != nil,
+            hasNotes: !board.notes.isEmpty,
+            cut: cutSelection,
+            copy: copySelection,
+            paste: paste,
+            duplicate: duplicateSelection,
+            selectAll: selectAll,
+            delete: deleteSelection,
+            setLinkKind: { setLinkStyle(kind: $0) },
+            setArrow: { setLinkStyle(arrow: $0) },
+            exportPNG: exportPNG,
+            exportSVG: exportSVG
+        )
     }
 }
 
