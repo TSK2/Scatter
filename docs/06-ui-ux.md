@@ -57,11 +57,12 @@
 - 기본 노트: 테두리 없음, 텍스트만 (Scapple처럼 "종이에 적은" 느낌)
 - 선택: 파란 외곽선 2px + 리사이즈 핸들(좌우)
 - 연결선 기본: 회색 점선 1.5px
-- 폰트: 시스템 폰트(`-apple-system, Segoe UI, Pretendard, sans-serif`) — 웹폰트 번들 없음 → 용량 절약
-- 다크 모드: CSS 변수 세트 교체
+- 폰트: 시스템 폰트(SF Pro / Apple SD 산돌고딕 Neo) — 폰트 번들 없음 → 용량 절약
+- 아이콘: SF Symbols
+- 다크 모드: 시스템 색상(`Color.primary`, 에셋 카탈로그 Light/Dark 색) 사용
 
 ## 5. 접근성
 
-- 노트는 `role="textbox"` / 연결 관계는 스크린리더용 목록으로 제공
+- 노트는 VoiceOver `accessibilityLabel` 에 텍스트 + 연결된 노트 수 제공, 연결 관계는 회전자(Rotor)로 탐색
 - 키보드만으로 노트 간 이동(화살표 + ⌥), 연결 가능
 - 명도 대비 WCAG AA 이상
