@@ -22,8 +22,10 @@ struct BoardView: View {
     @State var noteSizes: [String: CGSize] = [:]
     @State var selection: Set<String> = []
     @State var editingID: String?
-    /// 편집을 시작하기 직전의 보드 (편집 전체를 실행 취소 1번으로 묶기 위해)
-    @State var editStart: Board?
+    /// 편집 중인 글자. 문서에는 편집이 끝날 때 한 번에 반영한다.
+    @State var editText = ""
+    /// 새로 만들어 편집 중인 노트. 글자를 쓰고 편집을 끝내야 문서에 들어간다.
+    @State var pendingNote: Note?
     @State var noteDrag: NoteDrag?
     @State var lastBackgroundTap: BackgroundTap?
     @State var panDrag: CGSize = .zero
@@ -32,12 +34,14 @@ struct BoardView: View {
     @State var linkDrag: LinkDrag?
     /// iPad: 켜면 빈 곳 드래그가 화면 이동 대신 사각형 선택
     @State var selectMode = false
+    /// Apple Pencil 로 사각형 선택 중 (같은 펜 움직임으로 화면이 이동하지 않게)
+    @State var pencilSelecting = false
+    /// 마지막으로 길게 눌러 노트를 만든 시각
+    @State var lastLongPress: Date?
     /// 같은 클립을 여러 번 붙여넣을 때 조금씩 비켜 놓기 위한 횟수
     @State var pasteCount = 0
-    @State var undoBox = UndoBox()
     @State var exportFile: ExportFile?
     @State var isExporting = false
-    @FocusState var focusedNote: String?
 
     @GestureState var pinchScale: CGFloat = 1
 
@@ -62,10 +66,10 @@ struct BoardView: View {
         }
     }
 
-    struct Resizing {
+    struct Resizing: Equatable {
         var id: String
         var startWidth: Double
-        var before: Board
+        var width: Double
     }
 
     struct LinkDrag: Equatable {
@@ -74,6 +78,16 @@ struct BoardView: View {
     }
 
     var board: Board { document.board }
+
+    /// 화면에 그릴 노트: 문서의 노트 + 조절 중인 너비 + 새로 만드는 중인 노트
+    var displayNotes: [Note] {
+        var notes = board.notes
+        if let r = resizing, let i = notes.firstIndex(where: { $0.id == r.id }) {
+            notes[i].w = r.width
+        }
+        if let pendingNote { notes.append(pendingNote) }
+        return notes
+    }
 
     /// 빈 곳 드래그가 사각형 선택인지 (아니면 화면 이동)
     var dragSelects: Bool {
@@ -121,7 +135,7 @@ struct BoardView: View {
                 .allowsHitTesting(false)
 
             // 뷰포트 컬링: 화면 근처의 노트만 뷰로 만든다. (편집 중인 노트는 항상 유지)
-            ForEach(board.notes) { note in
+            ForEach(displayNotes) { note in
                 if let r = rects[note.id], r.intersects(visible) || note.id == editingID {
                     noteItem(note, isDropTarget: note.id == dropTarget)
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { noteSizes[note.id] = $0 }
@@ -133,10 +147,30 @@ struct BoardView: View {
             selectionHandles(rects)
             overlays(rects)
 
-            if board.notes.isEmpty {
+            if displayNotes.isEmpty {
                 emptyHint
             }
+
+            #if DEBUG
+            // UI 테스트용: 실행 취소 기록 상태 (화면에는 안 보임)
+            Text(verbatim: "undo=\(undoManager?.undoActionName ?? "nil")|can=\(undoManager?.canUndo == true)")
+                .font(.system(size: 1))
+                .opacity(0.01)
+                .allowsHitTesting(false)
+                .accessibilityIdentifier("debug.undo")
+            #endif
         }
+        #if os(iOS)
+        .overlay(alignment: .bottom) {
+            ActionBar(
+                selectMode: $selectMode,
+                onNewNote: { createNote(atScreen: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2)) },
+                onUndo: { endEditing(); undoManager?.undo() },
+                onRedo: { endEditing(); undoManager?.redo() }
+            )
+            .padding(.bottom, 16)
+        }
+        #endif
         .coordinateSpace(.named(Self.space))
         .simultaneousGesture(zoomGesture)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { viewSize = $0 }
@@ -144,12 +178,6 @@ struct BoardView: View {
         .toolbar { toolbarContent }
         .navigationTitle(board.meta.title)
         .focusedSceneValue(\.boardActions, boardActions)
-        .onAppear(perform: connectUndo)
-        .onChange(of: undoManager) { connectUndo() }
-        .onChange(of: focusedNote) { _, newValue in
-            // 다른 곳을 눌러 포커스를 잃으면 편집 종료
-            if newValue == nil, editingID != nil { endEditing() }
-        }
         .fileExporter(
             isPresented: $isExporting,
             document: exportFile,
@@ -171,27 +199,28 @@ struct BoardView: View {
                 SpatialTapGesture(coordinateSpace: .named(Self.space))
                     .onEnded { handleBackgroundTap(at: $0.location) }
             )
+            #if os(iOS)
+            .modifier(TouchExtras(
+                onLongPress: { longPressCreate(at: $0) },
+                onPencil: { state, point in handlePencil(state, at: point) },
+                onScroll: { handleTrackpadScroll($0) }
+            ))
+            #endif
     }
 
     @ViewBuilder
     private func noteItem(_ note: Note, isDropTarget: Bool) -> some View {
         let style = board.resolvedStyle(for: note)
         if note.id == editingID {
-            // 주의 1: `$document.board.notes[index].text` 처럼 배열 위치로 바인딩하면
-            //   편집 종료 때 노트가 삭제된 뒤 SwiftUI가 옛 위치를 읽어 크래시가 난다.
-            // 주의 2: 여러 노트가 글자 상태 하나를 같이 쓰면, 한글 입력기가 앞 노트에서
-            //   조합 중이던 글자를 늦게 확정할 때 그 글자가 새 노트로 들어간다.
-            // → 입력 칸마다 "자기 노트 ID"로만 읽고 쓰는 바인딩을 만든다. (없으면 빈 글자, 쓰기는 무시)
+            // 편집 중 글자는 editText 에 두고, 편집이 끝날 때 문서에 한 번 반영한다.
+            // (배열 위치 바인딩은 노트 삭제 후 크래시, 문서에 바로 쓰면 글자마다 실행 취소 기록이 생긴다)
             NoteChrome(style: style, width: note.w, isSelected: true) {
-                TextField("", text: textBinding(for: note.id), axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .focused($focusedNote, equals: note.id)
-                    .accessibilityIdentifier("note.editor")
-                    .onSubmit { endEditing() }
-                    .onKeyPress(.escape) {
-                        endEditing()
-                        return .handled
-                    }
+                NoteTextEditor(
+                    text: editorBinding(for: note.id),
+                    fontSize: CGFloat(style.fontSize),
+                    textColorHex: style.textColor,
+                    onCommit: endEditing
+                )
             }
         } else {
             NoteView(
@@ -201,6 +230,9 @@ struct BoardView: View {
                 isDropTarget: isDropTarget
             )
             .accessibilityIdentifier("note")
+            #if os(iOS)
+            .hoverEffect(.highlight) // 트랙패드·마우스 포인터
+            #endif
             .onTapGesture(count: 2) { beginEditing(note.id) }
             .onTapGesture { tapNote(note.id) }
             .gesture(noteDragGesture(note.id))
@@ -276,16 +308,11 @@ struct BoardView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItemGroup {
+            // iPad·iPhone 에서는 새 노트·선택 모드가 화면 아래 동작 바에 있다
+            #if os(macOS)
             Button("새 노트", systemImage: "plus") {
                 createNote(atScreen: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2))
             }
-
-            #if os(iOS)
-            Toggle(isOn: $selectMode) {
-                Label("선택 모드", systemImage: "rectangle.dashed")
-            }
-            .help("켜면 빈 곳을 끌어 여러 노트를 선택")
-            .accessibilityIdentifier("toggle.selectMode")
             #endif
 
             Button("삭제", systemImage: "trash") { deleteSelection() }
@@ -359,6 +386,7 @@ struct BoardView: View {
             delete: deleteSelection,
             setLinkKind: { setLinkStyle(kind: $0) },
             setArrow: { setLinkStyle(arrow: $0) },
+            nudge: { nudgeSelection(dx: $0, dy: $1) },
             exportPNG: exportPNG,
             exportSVG: exportSVG
         )

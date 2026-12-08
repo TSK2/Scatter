@@ -20,8 +20,9 @@ extension BoardView {
         let delta = dragDelta(cam)
         let moving = noteDrag?.ids ?? []
         var result: [String: CGRect] = [:]
-        result.reserveCapacity(board.notes.count)
-        for note in board.notes where result[note.id] == nil {
+        let notes = displayNotes
+        result.reserveCapacity(notes.count)
+        for note in notes where result[note.id] == nil {
             var r = Rect(x: note.x, y: note.y, w: note.w, h: noteHeight(note.id))
             if moving.contains(note.id) {
                 r.x += delta.width
@@ -42,62 +43,75 @@ extension BoardView {
         return board.noteID(at: cam.toCanvas(drag.location, viewSize: viewSize), excluding: drag.ids, height: noteHeight)
     }
 
-    // MARK: - 실행 취소
+    // MARK: - 문서 변경 (= 실행 취소 단위)
 
-    func connectUndo() {
-        undoBox.undoManager = undoManager
-        let binding = $document
-        undoBox.setBoard = { binding.wrappedValue.board = $0 }
-    }
-
-    /// 편집 동작 하나를 마무리: 수정 시각 갱신 + 실행 취소 등록.
-    func commit(_ actionName: String, before: Board) {
-        guard before != document.board else { return }
-        document.board.touch()
-        undoBox.register(actionName, restore: before, redo: document.board)
+    /// 사용자 동작 하나를 문서에 **한 번에** 반영한다.
+    ///
+    /// SwiftUI 의 FileDocument 는 문서 바인딩이 바뀔 때마다 실행 취소 기록을 스스로 남긴다.
+    /// (실기기 진단: 직접 등록한 기록과 섞이면 실행 취소가 엉뚱하게 동작했다)
+    /// 그래서 직접 등록하지 않고, 동작마다 복사본을 고쳐 한 번만 대입해 "동작 1개 = 실행 취소 1번"을 만든다.
+    func apply(_ actionName: String, _ change: (inout Board) -> Void) {
+        var next = document.board
+        change(&next)
+        guard next != document.board else { return }
+        next.touch()
+        document.board = next
+        undoManager?.setActionName(actionName)
     }
 
     // MARK: - 노트 만들기 · 편집
 
+    /// 새 노트는 편집이 끝나고 글자가 있을 때 문서에 들어간다 (빈 노트는 흔적이 남지 않음).
     func createNote(atScreen point: CGPoint) {
         endEditing()
-        let before = document.board
         let p = liveCamera.toCanvas(point, viewSize: viewSize)
         // 커서가 노트 글자 시작 근처에 오도록 살짝 왼쪽 위에 만든다
-        let id = document.board.addNote(at: Point(p.x - 10, p.y - 14))
-        beginEditing(id, before: before)
+        let note = Note(x: (p.x - 10).rounded(), y: (p.y - 14).rounded())
+        pendingNote = note
+        editText = ""
+        editingID = note.id
+        selection = [note.id]
     }
 
-    /// 입력 칸 하나가 쓰는 바인딩: 정해진 노트 ID의 글자만 읽고 쓴다.
-    /// 노트가 이미 지워졌으면 빈 글자를 돌려주고, 쓰기는 무시한다 (크래시·글자 섞임 방지).
-    func textBinding(for id: String) -> Binding<String> {
-        let doc = $document
-        return Binding(
-            get: { doc.wrappedValue.board.note(id: id)?.text ?? "" },
-            set: { doc.wrappedValue.board.setText($0, of: id) }
-        )
-    }
-
-    func beginEditing(_ id: String, before: Board? = nil) {
-        if editingID != nil, editingID != id { endEditing() }
-        editStart = before ?? document.board
+    func beginEditing(_ id: String) {
+        if editingID == id { return }
+        endEditing()
+        guard let note = board.note(id: id) else { return }
+        editText = note.text
         editingID = id
         selection = [id]
-        // 편집용 TextField 가 화면에 생긴 다음 포커스를 준다
-        Task { @MainActor in focusedNote = id }
+        // 포커스는 NoteTextEditor 가 화면에 붙을 때 스스로 가져간다
+    }
+
+    /// 입력 칸 하나가 쓰는 바인딩. 지금 편집 중인 노트의 입력 칸만 글자를 바꿀 수 있다.
+    /// (앞 노트 입력 칸이 늦게 보내는 값 — 한글 조합 확정 등 — 은 무시해서 글자가 섞이지 않게 한다)
+    func editorBinding(for id: String) -> Binding<String> {
+        Binding(
+            get: { editingID == id ? editText : "" },
+            set: { if editingID == id { editText = $0 } }
+        )
     }
 
     func endEditing() {
         guard let id = editingID else { return }
+        let text = editText
+        let isEmpty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         editingID = nil
-        focusedNote = nil
-        // 빈 노트는 남기지 않는다 (새로 만들고 아무것도 안 쓴 경우 실행 취소 기록도 남지 않음)
-        if let note = board.note(id: id), note.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            document.board.deleteNotes([id])
+        editText = ""
+
+        if let new = pendingNote, new.id == id {
+            pendingNote = nil
+            if isEmpty {
+                selection.remove(id)
+            } else {
+                apply("노트 만들기") { $0.notes.append(Note(id: new.id, x: new.x, y: new.y, w: new.w, text: text)) }
+            }
+        } else if isEmpty {
+            apply("노트 삭제") { $0.deleteNotes([id]) }
             selection.remove(id)
+        } else if board.note(id: id)?.text != text {
+            apply("노트 편집") { $0.setText(text, of: id) }
         }
-        commit("노트 편집", before: editStart ?? document.board)
-        editStart = nil
     }
 
     // MARK: - 선택 · 삭제
@@ -118,6 +132,11 @@ extension BoardView {
 
     /// 빈 곳 탭: 0.4초 안에 가까운 곳(24pt)을 한 번 더 누르면 두 번 탭 → 새 노트.
     func handleBackgroundTap(at location: CGPoint, now: Date = Date()) {
+        // 길게 눌러 노트를 만든 직후 손을 뗄 때 들어오는 탭은 무시 (방금 만든 노트가 닫히지 않게)
+        if let pressed = lastLongPress, now.timeIntervalSince(pressed) < 1.5 {
+            lastLongPress = nil
+            return
+        }
         if let last = lastBackgroundTap,
            now.timeIntervalSince(last.time) < 0.4,
            hypot(location.x - last.location.x, location.y - last.location.y) < 24
@@ -137,10 +156,9 @@ extension BoardView {
 
     func deleteSelection() {
         guard !selection.isEmpty, editingID == nil else { return }
-        let before = document.board
-        document.board.deleteNotes(selection)
+        let ids = selection
+        apply("삭제") { $0.deleteNotes(ids) }
         selection = []
-        commit("삭제", before: before)
     }
 
     // MARK: - 복사 · 붙여넣기 · 복제
@@ -154,40 +172,45 @@ extension BoardView {
     func cutSelection() {
         guard !selection.isEmpty else { return }
         copySelection()
-        let before = document.board
-        document.board.deleteNotes(selection)
+        let ids = selection
+        apply("오려두기") { $0.deleteNotes(ids) }
         selection = []
-        commit("오려두기", before: before)
         pasteCount = -1 // 오려둔 자리에 그대로 붙여넣기
     }
 
     func paste() {
         endEditing()
         let content = Clipboard.read()
-        let before = document.board
+        var newIDs: [String] = []
         if let clip = content.clip {
             pasteCount += 1
             let step = Double(24 * pasteCount)
-            selection = Set(document.board.paste(clip, offset: Point(step, step)))
+            apply("붙여넣기") { newIDs = $0.paste(clip, offset: Point(step, step)) }
         } else if let text = content.text {
             let center = liveCamera.toCanvas(CGPoint(x: viewSize.width / 2, y: viewSize.height / 2), viewSize: viewSize)
-            if let id = document.board.pasteText(text, at: center) { selection = [id] }
+            apply("붙여넣기") { if let id = $0.pasteText(text, at: center) { newIDs = [id] } }
         }
-        commit("붙여넣기", before: before)
+        if !newIDs.isEmpty { selection = Set(newIDs) }
     }
 
     func duplicateSelection() {
         guard editingID == nil, let clip = board.clip(of: selection) else { return }
-        let before = document.board
-        selection = Set(document.board.paste(clip, offset: Point(24, 24)))
-        commit("복제", before: before)
+        var newIDs: [String] = []
+        apply("복제") { newIDs = $0.paste(clip, offset: Point(24, 24)) }
+        selection = Set(newIDs)
+    }
+
+    /// 화살표 키로 선택한 노트를 조금씩 옮긴다.
+    func nudgeSelection(dx: Double, dy: Double) {
+        guard !selection.isEmpty, editingID == nil else { return }
+        let ids = selection
+        apply("이동") { $0.moveNotes(ids, by: Point(dx, dy)) }
     }
 
     func setLinkStyle(kind: LinkKind? = nil, arrow: LinkArrow? = nil) {
         guard selection.count >= 2 else { return }
-        let before = document.board
-        document.board.setLinkStyle(among: selection, kind: kind, arrow: arrow)
-        commit("연결 모양", before: before)
+        let ids = selection
+        apply("연결 모양") { $0.setLinkStyle(among: ids, kind: kind, arrow: arrow) }
     }
 
     // MARK: - 노트 드래그 (이동 / 연결)
@@ -211,7 +234,6 @@ extension BoardView {
     private func finishNoteDrag(_ value: DragGesture.Value) {
         guard let drag = noteDrag else { return }
         let cam = liveCamera
-        let before = document.board
         noteDrag = nil
 
         // 노트 하나를 다른 노트 위에 놓으면: 이동하지 않고 연결을 토글 (Scapple 방식)
@@ -219,23 +241,19 @@ extension BoardView {
            let target = board.noteID(
                at: cam.toCanvas(value.location, viewSize: viewSize), excluding: drag.ids, height: noteHeight)
         {
-            toggleLink(source, target, before: before)
+            toggleLink(source, target)
             return
         }
 
         let delta = Point(Double(value.translation.width / cam.zoom), Double(value.translation.height / cam.zoom))
-        document.board.moveNotes(drag.ids, by: delta)
-        commit("이동", before: before)
+        apply("이동") { $0.moveNotes(drag.ids, by: delta) }
     }
 
-    private func toggleLink(_ a: String, _ b: String, before: Board) {
+    private func toggleLink(_ a: String, _ b: String) {
         let arrow = Modifiers.option
-        document.board.toggleLink(
-            between: a, and: b,
-            kind: arrow ? .solid : .dotted,
-            arrow: arrow ? .forward : .none
-        )
-        commit("연결", before: before)
+        apply("연결") {
+            $0.toggleLink(between: a, and: b, kind: arrow ? .solid : .dotted, arrow: arrow ? .forward : .none)
+        }
     }
 
     // MARK: - 선택 핸들 (너비 조절 · 연결)
@@ -243,14 +261,15 @@ extension BoardView {
     func resizeGesture(_ id: String) -> some Gesture {
         DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.space))
             .onChanged { value in
+                // 끄는 동안은 화면에만 보여 주고, 손을 뗄 때 문서에 한 번 반영
                 if resizing == nil, let note = board.note(id: id) {
-                    resizing = Resizing(id: id, startWidth: note.w, before: document.board)
+                    resizing = Resizing(id: id, startWidth: note.w, width: note.w)
                 }
-                guard let r = resizing else { return }
-                document.board.setWidth(r.startWidth + Double(value.translation.width / liveCamera.zoom), of: r.id)
+                let w = (resizing?.startWidth ?? 0) + Double(value.translation.width / liveCamera.zoom)
+                resizing?.width = max(w.rounded(), Note.minWidth)
             }
             .onEnded { _ in
-                if let r = resizing { commit("너비 조절", before: r.before) }
+                if let r = resizing { apply("너비 조절") { $0.setWidth(r.width, of: r.id) } }
                 resizing = nil
             }
     }
@@ -260,10 +279,9 @@ extension BoardView {
             .onChanged { value in linkDrag = LinkDrag(from: id, location: value.location) }
             .onEnded { value in
                 linkDrag = nil
-                let before = document.board
                 let p = liveCamera.toCanvas(value.location, viewSize: viewSize)
                 if let target = board.noteID(at: p, excluding: [id], height: noteHeight) {
-                    toggleLink(id, target, before: before)
+                    toggleLink(id, target)
                 }
             }
     }
@@ -273,6 +291,11 @@ extension BoardView {
     var backgroundDragGesture: some Gesture {
         DragGesture(minimumDistance: 2, coordinateSpace: .named(Self.space))
             .onChanged { value in
+                // Apple Pencil 이면 UIKit 쪽(handlePencil)이 사각형 선택을 맡는다
+                if pencilSelecting {
+                    panDrag = .zero
+                    return
+                }
                 if dragSelects {
                     if marquee == nil { endEditing() }
                     marquee = Marquee(start: value.startLocation, end: value.location)
@@ -281,6 +304,11 @@ extension BoardView {
                 }
             }
             .onEnded { value in
+                if pencilSelecting {
+                    pencilSelecting = false
+                    panDrag = .zero
+                    return
+                }
                 if let m = marquee {
                     finishMarquee(m)
                     marquee = nil
@@ -319,6 +347,51 @@ extension BoardView {
             camera.pan.height += dy
         }
     }
+
+    #if os(iOS)
+    // MARK: - iPad 전용 입력 (TouchExtras)
+
+    /// 빈 곳을 길게 누르면 새 노트
+    func longPressCreate(at point: CGPoint) {
+        lastLongPress = Date()
+        createNote(atScreen: point)
+        Haptics.tap()
+    }
+
+    /// Apple Pencil 드래그 → 사각형 선택
+    func handlePencil(_ state: UIGestureRecognizer.State, at point: CGPoint) {
+        switch state {
+        case .began:
+            endEditing()
+            pencilSelecting = true
+            panDrag = .zero
+            marquee = Marquee(start: point, end: point)
+        case .changed:
+            marquee?.end = point
+        case .ended:
+            if let m = marquee { finishMarquee(m) }
+            marquee = nil
+            clearPencilFlagSoon()
+        default:
+            marquee = nil
+            clearPencilFlagSoon()
+        }
+    }
+
+    /// 같은 펜 움직임에 대한 SwiftUI 드래그 종료가 안 올 수도 있으니 잠시 뒤 정리
+    private func clearPencilFlagSoon() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            pencilSelecting = false
+        }
+    }
+
+    /// 트랙패드·마우스 두 손가락 스크롤 → 화면 이동
+    func handleTrackpadScroll(_ delta: CGSize) {
+        camera.pan.width += delta.width
+        camera.pan.height += delta.height
+    }
+    #endif
 
     func fitToContent() {
         guard let bounds = board.contentBounds(height: noteHeight) else { return }
