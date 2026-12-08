@@ -1,0 +1,20 @@
+{
+  "format": "scatter",
+  "version": 1,
+  "meta": {
+    "title": "깨진 보드 (무결성 검사용)",
+    "createdAt": "2026-12-08T13:00:00Z",
+    "updatedAt": "2026-12-08T13:00:00Z"
+  },
+  "notes": [
+    { "id": "A", "x": 0, "y": 0, "w": 160, "text": "A" },
+    { "id": "B", "x": 200, "y": 0, "w": 160, "text": "B" },
+    { "id": "A", "x": 999, "y": 999, "w": 160, "text": "중복 ID — 제거되어야 함" }
+  ],
+  "links": [
+    { "id": "1", "from": "A", "to": "B", "kind": "dotted", "arrow": "none" },
+    { "id": "2", "from": "A", "to": "Z", "kind": "dotted", "arrow": "none" },
+    { "id": "3", "from": "B", "to": "B", "kind": "dotted", "arrow": "none" },
+    { "id": "4", "from": "B", "to": "A", "kind": "solid", "arrow": "forward" }
+  ]
+}

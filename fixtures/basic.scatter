@@ -1,0 +1,33 @@
+{
+  "format": "scatter",
+  "version": 1,
+  "meta": {
+    "title": "졸업 프로젝트 아이디어",
+    "createdAt": "2026-12-08T13:00:00Z",
+    "updatedAt": "2026-12-08T13:10:00Z"
+  },
+  "settings": { "gridSnap": false },
+  "styles": {
+    "title": {
+      "fill": "#FFF6D5",
+      "stroke": "#D4A72C",
+      "textColor": "#222222",
+      "border": "rounded",
+      "fontSize": 18
+    }
+  },
+  "notes": [
+    { "id": "a1b2c3d4e5", "x": 0, "y": 0, "w": 180, "text": "**보안 대시보드**", "style": "title" },
+    { "id": "f6g7h8i9j0", "x": 260, "y": -60, "w": 160, "text": "멀티 클라우드 로그 수집" },
+    { "id": "k1l2m3n4o5", "x": 260, "y": 60, "w": 160, "text": "AI 이상 탐지" },
+    { "id": "p6q7r8s9t0", "x": 480, "y": 60, "w": 160, "text": "자동 차단", "overrides": { "textColor": "#C00000" } }
+  ],
+  "links": [
+    { "id": "L1", "from": "a1b2c3d4e5", "to": "f6g7h8i9j0", "kind": "dotted", "arrow": "none" },
+    { "id": "L2", "from": "a1b2c3d4e5", "to": "k1l2m3n4o5", "kind": "dotted", "arrow": "none" },
+    { "id": "L3", "from": "k1l2m3n4o5", "to": "p6q7r8s9t0", "kind": "solid", "arrow": "forward" }
+  ],
+  "regions": [
+    { "id": "R1", "x": 240, "y": -80, "w": 420, "h": 200, "color": "#E8F0FE", "title": "백엔드" }
+  ]
+}
