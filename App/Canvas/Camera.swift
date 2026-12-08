@@ -23,6 +23,26 @@ struct Camera: Equatable {
         return CGRect(x: o.x, y: o.y, width: r.w * zoom, height: r.h * zoom)
     }
 
+    func toCanvas(_ s: CGPoint, viewSize: CGSize) -> Point {
+        Point(
+            Double((s.x - viewSize.width / 2 - pan.width) / zoom),
+            Double((s.y - viewSize.height / 2 - pan.height) / zoom)
+        )
+    }
+
+    /// 화면의 `anchor` 지점이 가리키는 캔버스 위치를 고정한 채 확대/축소.
+    func zoomed(to newZoom: CGFloat, around anchor: CGPoint, viewSize: CGSize) -> Camera {
+        let z = Camera.clamp(newZoom)
+        let c = toCanvas(anchor, viewSize: viewSize)
+        return Camera(
+            pan: CGSize(
+                width: anchor.x - viewSize.width / 2 - c.x * z,
+                height: anchor.y - viewSize.height / 2 - c.y * z
+            ),
+            zoom: z
+        )
+    }
+
     /// `bounds` 전체가 화면에 들어오도록 맞춘 카메라. 100%보다 크게 확대하지는 않는다.
     static func fitting(_ bounds: Rect, in viewSize: CGSize, margin: CGFloat = 40) -> Camera {
         guard bounds.w > 0, bounds.h > 0, viewSize.width > 0, viewSize.height > 0 else { return Camera() }
