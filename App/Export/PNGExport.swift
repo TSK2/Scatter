@@ -63,18 +63,21 @@ private struct BoardSnapshot: View {
     }
 }
 
-/// fileExporter 로 저장할 PNG 파일.
-struct PNGFile: FileDocument {
-    static var readableContentTypes: [UTType] { [.png] }
+/// fileExporter 로 저장할 내보내기 파일 (PNG 또는 SVG).
+struct ExportFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.png, .svg] }
 
     var data: Data
+    var contentType: UTType
 
-    init(data: Data) {
+    init(data: Data, contentType: UTType) {
         self.data = data
+        self.contentType = contentType
     }
 
     init(configuration: ReadConfiguration) throws {
         data = configuration.file.regularFileContents ?? Data()
+        contentType = configuration.contentType
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
