@@ -27,7 +27,7 @@ final class BoardEditingUITests: XCTestCase {
     @MainActor
     func test빈_노트를_만들고_빈곳을_누르면_노트가_사라지고_앱은_살아있다() throws {
         let app = launchWithNewBoard()
-        createNote(app, at: CGVector(dx: 0.3, dy: 0.45))
+        createNote(app, at: CGVector(dx: 0.3, dy: 0.3))
 
         tapEmpty(app)
 
@@ -39,7 +39,7 @@ final class BoardEditingUITests: XCTestCase {
     @MainActor
     func test글자를_쓴_노트는_빈곳을_눌러도_남는다() throws {
         let app = launchWithNewBoard()
-        createNote(app, at: CGVector(dx: 0.3, dy: 0.45))
+        createNote(app, at: CGVector(dx: 0.3, dy: 0.3))
         editor(app).typeText("hello")
 
         tapEmpty(app)
@@ -51,9 +51,9 @@ final class BoardEditingUITests: XCTestCase {
     @MainActor
     func test노트를_연달아_만들어도_앞_노트가_보존된다() throws {
         let app = launchWithNewBoard()
-        createNote(app, at: CGVector(dx: 0.25, dy: 0.4))
+        createNote(app, at: CGVector(dx: 0.2, dy: 0.3))
         editor(app).typeText("first")
-        createNote(app, at: CGVector(dx: 0.6, dy: 0.6)) // 편집 중에 다른 곳 더블탭
+        createNote(app, at: CGVector(dx: 0.6, dy: 0.22)) // 편집 중에 다른 곳 더블탭
         editor(app).typeText("second")
         tapEmpty(app)
 
@@ -65,7 +65,7 @@ final class BoardEditingUITests: XCTestCase {
     @MainActor
     func test노트를_다시_편집하고_빈곳을_누르면_수정이_반영된다() throws {
         let app = launchWithNewBoard()
-        createNote(app, at: CGVector(dx: 0.3, dy: 0.45))
+        createNote(app, at: CGVector(dx: 0.3, dy: 0.3))
         editor(app).typeText("abc")
         tapEmpty(app)
 
@@ -82,7 +82,7 @@ final class BoardEditingUITests: XCTestCase {
     @MainActor
     func test글자를_모두_지우면_노트가_삭제된다() throws {
         let app = launchWithNewBoard()
-        createNote(app, at: CGVector(dx: 0.3, dy: 0.45))
+        createNote(app, at: CGVector(dx: 0.3, dy: 0.3))
         editor(app).typeText("x")
         tapEmpty(app)
 
@@ -98,7 +98,7 @@ final class BoardEditingUITests: XCTestCase {
     @MainActor
     func test노트를_끌어서_옮겨도_앱이_살아있다() throws {
         let app = launchWithNewBoard()
-        createNote(app, at: CGVector(dx: 0.3, dy: 0.45))
+        createNote(app, at: CGVector(dx: 0.3, dy: 0.3))
         editor(app).typeText("drag me")
         tapEmpty(app)
 
@@ -117,7 +117,7 @@ final class BoardEditingUITests: XCTestCase {
     @MainActor
     func test편집_메뉴로_복제하면_노트가_하나_더_생긴다() throws {
         let app = launchWithNewBoard()
-        createNote(app, at: CGVector(dx: 0.3, dy: 0.4))
+        createNote(app, at: CGVector(dx: 0.3, dy: 0.3))
         editor(app).typeText("dup")
         tapEmpty(app)
 
@@ -132,15 +132,16 @@ final class BoardEditingUITests: XCTestCase {
     @MainActor
     func test선택_모드로_여러_노트를_골라_삭제한다() throws {
         let app = launchWithNewBoard()
-        createNote(app, at: CGVector(dx: 0.3, dy: 0.4))
+        createNote(app, at: CGVector(dx: 0.3, dy: 0.3))
         editor(app).typeText("one")
-        createNote(app, at: CGVector(dx: 0.55, dy: 0.5))
+        createNote(app, at: CGVector(dx: 0.55, dy: 0.22))
         editor(app).typeText("two")
         tapEmpty(app)
 
-        app.switches["선택 모드"].firstMatch.tap()
-        let start = canvas(app).coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.3))
-        let end = canvas(app).coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.7))
+        // 아이패드 툴바에서 Toggle 은 스위치가 아니라 버튼 모양으로 보인다
+        app.descendants(matching: .any)["toggle.selectMode"].firstMatch.tap()
+        let start = canvas(app).coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.15))
+        let end = canvas(app).coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.42))
         start.press(forDuration: 0.05, thenDragTo: end)
         app.buttons["삭제"].tap()
 
@@ -152,7 +153,7 @@ final class BoardEditingUITests: XCTestCase {
     @MainActor
     func test너비_핸들을_끌면_노트가_넓어진다() throws {
         let app = launchWithNewBoard()
-        createNote(app, at: CGVector(dx: 0.3, dy: 0.4))
+        createNote(app, at: CGVector(dx: 0.3, dy: 0.3))
         editor(app).typeText("wide")
         tapEmpty(app)
 
@@ -172,9 +173,9 @@ final class BoardEditingUITests: XCTestCase {
     @MainActor
     func test연결_핸들로_다른_노트에_이어도_앱이_살아있다() throws {
         let app = launchWithNewBoard()
-        createNote(app, at: CGVector(dx: 0.25, dy: 0.35))
+        createNote(app, at: CGVector(dx: 0.2, dy: 0.3))
         editor(app).typeText("from")
-        createNote(app, at: CGVector(dx: 0.6, dy: 0.5))
+        createNote(app, at: CGVector(dx: 0.6, dy: 0.22))
         editor(app).typeText("to")
         tapEmpty(app)
 
@@ -236,10 +237,11 @@ final class BoardEditingUITests: XCTestCase {
         }
     }
 
-    /// 노트가 없는 오른쪽 빈 곳을 한 번 누른다. (화면 아래 30%는 키보드가 가림)
+    /// 노트가 없는 오른쪽 위 빈 곳을 한 번 누른다.
+    /// (가로 화면에서는 아래 절반을 키보드가 가리므로 테스트 탭은 모두 화면 위쪽에서 한다)
     @MainActor
     private func tapEmpty(_ app: XCUIApplication) {
-        canvas(app).coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.25)).tap()
+        canvas(app).coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.16)).tap()
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
     }
 }
