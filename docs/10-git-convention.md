@@ -36,7 +36,7 @@
 | `build` / `ci` | 빌드, CI 설정 |
 | `chore` | 기타 잡무 |
 
-scope 예: `core`, `ui`, `web`, `native`, `ios`, `docs`
+scope 예: `core`(ScatterCore), `canvas`, `input`, `mac`, `ios`, `ci`, `docs`
 
 예시:
 ```
@@ -52,5 +52,5 @@ docs(roadmap): M2 완료 항목 체크
 
 ## 4. 태그 / 릴리스
 
-- `v0.1.0` (M2 웹 데모), `v0.2.0` (M3 데스크톱) … `v1.0.0`
+- `v0.1.0` (M2 macOS MVP), `v0.2.0` (M3 iPad) … `v1.0.0`
 - 릴리스 노트는 커밋 type 별로 자동 생성
