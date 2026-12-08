@@ -11,10 +11,11 @@
 - [ ] 와이어프레임
 
 ## M1. 프로젝트 뼈대 (2026-12 3~4주차)
-- [ ] Xcode Multiplatform App + `ScatterCore` Swift Package
-- [ ] `Board` 모델 Codable + 무결성 검사 + 단위 테스트
-- [ ] `fixtures/` 예제 파일, `schema/scatter.schema.json`
-- [ ] GitHub Actions: macOS 러너에서 빌드 + 테스트
+- [x] Xcode Multiplatform App + `ScatterCore` Swift Package
+- [x] `Board` 모델 Codable + 무결성 검사 + 단위 테스트 (27개)
+- [x] `fixtures/` 예제 파일, `schema/scatter.schema.json`
+- [ ] GitHub Actions: macOS 러너에서 빌드 + 테스트 (ci.yml 작성 완료, `.github/workflows/` 에 직접 추가 필요)
+- [x] 보드 보기 화면 (보기 전용) + 팬/핀치 줌/전체 보기 — M2 일부 선반영
 
 ## M2. macOS MVP (2027-01)
 - [ ] 무한 캔버스 팬/줌 (C-1~3)
