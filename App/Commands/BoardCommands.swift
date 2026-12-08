@@ -16,6 +16,7 @@ struct BoardActions {
     var delete: () -> Void
     var setLinkKind: (LinkKind) -> Void
     var setArrow: (LinkArrow) -> Void
+    var nudge: (Double, Double) -> Void
     var exportPNG: () -> Void
     var exportSVG: () -> Void
 }
@@ -82,6 +83,23 @@ struct BoardCommands: Commands {
             Button("화살표 →") { actions?.setArrow(.forward) }.disabled(!enabled)
             Button("화살표 ←") { actions?.setArrow(.backward) }.disabled(!enabled)
             Button("양방향 화살표 ↔") { actions?.setArrow(.both) }.disabled(!enabled)
+        }
+
+        // 화살표 키로 선택한 노트 옮기기. 글자 편집 중에는 꺼져서 화살표가 커서 이동으로 간다.
+        CommandMenu("배치") {
+            let enabled = boardHandlesEdit && actions?.hasSelection == true
+            Group {
+                Button("위로 1pt") { actions?.nudge(0, -1) }.keyboardShortcut(.upArrow, modifiers: [])
+                Button("아래로 1pt") { actions?.nudge(0, 1) }.keyboardShortcut(.downArrow, modifiers: [])
+                Button("왼쪽으로 1pt") { actions?.nudge(-1, 0) }.keyboardShortcut(.leftArrow, modifiers: [])
+                Button("오른쪽으로 1pt") { actions?.nudge(1, 0) }.keyboardShortcut(.rightArrow, modifiers: [])
+                Divider()
+                Button("위로 10pt") { actions?.nudge(0, -10) }.keyboardShortcut(.upArrow, modifiers: .shift)
+                Button("아래로 10pt") { actions?.nudge(0, 10) }.keyboardShortcut(.downArrow, modifiers: .shift)
+                Button("왼쪽으로 10pt") { actions?.nudge(-10, 0) }.keyboardShortcut(.leftArrow, modifiers: .shift)
+                Button("오른쪽으로 10pt") { actions?.nudge(10, 0) }.keyboardShortcut(.rightArrow, modifiers: .shift)
+            }
+            .disabled(!enabled)
         }
 
         CommandGroup(after: .importExport) {
