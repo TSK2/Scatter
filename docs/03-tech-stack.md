@@ -1,39 +1,47 @@
 # 03. 기술 스택
 
+> **범위 변경 (2026-12-08)**: 1차 개발 대상을 **macOS · iPadOS · iOS** 로 한정한다.
+> Windows · Web · Android 는 추후 개발. 이에 따라 크로스플랫폼 웹 기반(Tauri) 대신 **Apple 네이티브**로 전환한다.
+
 ## 결론
 
 | 계층 | 선택 | 이유 |
 |------|------|------|
-| 앱 셸 | **Tauri 2** (Rust) | OS 내장 WebView 사용 → 설치 파일 수 MB. Windows/macOS/Linux/iOS/Android를 하나의 프로젝트로 빌드 |
-| UI | **Svelte 5** + TypeScript | 컴파일러 기반이라 런타임이 매우 작음. 가상 DOM 없음 |
-| 빌드 | Vite | 빠른 HMR, 트리 셰이킹 |
-| 렌더링 | DOM(노트) + SVG(연결선), 뷰포트 컬링 | 텍스트 편집·IME(한글 입력)·접근성을 브라우저에 맡김 |
-| 상태 | 자체 경량 스토어 (Svelte rune) + 명령(Command) 기반 undo/redo | 외부 상태 라이브러리 불필요 |
-| 웹 저장소 | File System Access API → 미지원 시 IndexedDB + 다운로드 | 서버 없이 동작 |
-| 테스트 | Vitest(코어), Playwright(E2E) | |
+| 언어 | **Swift 6** | Apple 플랫폼 표준, 엄격한 동시성 검사 |
+| UI | **SwiftUI** (Multiplatform App 타깃 1개) | macOS·iPadOS·iOS를 한 프로젝트·한 코드로 빌드 |
+| 텍스트 편집 | `NSTextView` / `UITextView` (Representable 래핑) | 한글 IME, 커서, 서식 처리를 OS에 맡김 |
+| 연결선 렌더링 | SwiftUI `Canvas` | 수천 개 선을 뷰 생성 없이 한 번에 그림 |
+| 문서 관리 | SwiftUI `DocumentGroup` + `FileDocument` | 열기/저장/최근 파일/iCloud Drive/Files 앱 연동을 OS가 제공 |
+| 핵심 로직 | Swift Package **`ScatterCore`** (UI 의존성 0) | 모델·명령·직렬화·기하 계산. 테스트 쉬움, 재사용 가능 |
+| 실행 취소 | `UndoManager` | 메뉴·단축키·흔들어서 취소(iOS)까지 기본 지원 |
+| 테스트 | Swift Testing (`ScatterCore`), XCUITest (UI) | |
+| 외부 의존성 | **없음 (0개 목표)** | |
+| 최소 OS | macOS 14 · iOS/iPadOS 17 | `@Observable`, 최신 SwiftUI API 사용 |
 
-## 후보 비교
+## 왜 네이티브로 바꾸나
 
-| 항목 | Tauri 2 | Electron | Flutter | React Native |
-|------|---------|----------|---------|--------------|
-| 데스크톱 설치 크기 | **~3–10MB** | 80–150MB | 15–30MB | (데스크톱 제한적) |
-| 유휴 메모리 | **낮음** (시스템 WebView) | 높음 (Chromium 내장) | 중간 | 중간 |
-| Web 지원 | 프런트엔드 그대로 배포 | 프런트엔드 그대로 배포 | 지원하나 번들 큼(CanvasKit) | react-native-web 필요 |
-| iPad / 모바일 | 지원 (Tauri 2) | ✗ | 지원 | 지원 |
-| 한글 IME / 텍스트 편집 | 브라우저 기본 | 브라우저 기본 | 직접 처리 이슈 잦음 | 네이티브 |
-| 학습 비용 | Rust 약간 + 웹 | 웹 | Dart | React |
+| 항목 | Tauri 2 (기존안) | **SwiftUI 네이티브** |
+|------|-----------------|---------------------|
+| 앱 크기 | 3–10MB | **2–5MB** (런타임이 OS에 포함) |
+| 메모리 | WebView 프로세스 추가 | 낮음 |
+| iPad Pencil / 트랙패드 / 키보드 | 직접 구현 | OS 기본 지원 |
+| iCloud Drive · Files 앱 · 공유 시트 | 플러그인 필요 | `DocumentGroup` 으로 기본 제공 |
+| 네이티브 느낌 (메뉴, 단축키, 다크 모드) | 흉내 | 그대로 |
+| Windows / Web 재사용 | 높음 | 낮음 → 아래 "확장성" 참고 |
 
-→ **"가볍게 + 웹까지 같은 코드"** 두 조건을 동시에 만족하는 것은 Tauri 2 + 웹 프런트엔드 조합.
+Apple 기기만 대상이라면 Tauri의 가장 큰 장점(코드 재사용)이 사라지고, 단점(WebView 오버헤드, 네이티브 기능 연동 비용)만 남는다.
 
-## 주의할 점 (리스크)
+## 확장성 — 나중에 Windows · Web · Android 를 만들 때
 
-- **WebView 차이**: Windows는 WebView2(Chromium), macOS/iOS는 WKWebView(Safari), Android는 Chromium WebView. → Safari 기준으로 CSS/API 호환성 확인, E2E를 WebKit에서도 실행.
-- **WebView2 런타임**: Windows 10 일부 환경엔 없을 수 있음 → 설치 프로그램에 bootstrapper 포함.
-- **모바일 Tauri 성숙도**: 데스크톱보다 플러그인 생태계가 작음. 파일 열기/공유는 공식 플러그인(`dialog`, `fs`) 범위에서만 사용.
-- **Rust 코드는 최소화**: 파일 I/O, 창 메뉴 정도. 핵심 로직은 TypeScript `core` 패키지에 두어 웹과 100% 공유.
+코드는 공유하지 않고 **파일 포맷과 동작 명세를 공유**한다.
+
+1. `.scatter` 파일 포맷을 언어 중립 문서([05-data-model](05-data-model.md))와 **JSON Schema** 로 고정
+2. `fixtures/` 폴더에 예제 파일 + 기대 결과(로드 후 노트 수, 링크 수 등)를 두고, 모든 플랫폼 구현이 같은 픽스처로 테스트
+3. `ScatterCore` 는 순수 로직만 두어, 필요하면 TypeScript로 1:1 포팅 가능한 크기로 유지
+4. 후속 플랫폼 후보: Web + Windows → TypeScript(Tauri 2 또는 PWA), Android → Kotlin/Compose 또는 같은 웹 코드
 
 ## 쓰지 않는 것
 
-- UI 컴포넌트 라이브러리 (용량 증가) → 필요한 컴포넌트만 직접 작성
-- Canvas 렌더링 엔진 (Konva, Pixi 등) → 노트 수천 개 미만에서는 DOM+SVG로 충분. 성능 문제 발생 시 연결선만 Canvas로 전환 검토
-- CSS 프레임워크 → CSS 변수 기반 직접 작성
+- 서드파티 UI·상태 관리 라이브러리
+- Core Data / SwiftData — 문서 기반 앱이라 JSON 파일 하나로 충분
+- 서버·계정 — 동기화는 iCloud Drive에 맡김
