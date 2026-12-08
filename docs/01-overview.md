@@ -9,7 +9,8 @@ Scapple(Literature & Latte)은 "종이에 아무렇게나 적고 선으로 잇�
 - iPad · 모바일 · 웹 버전이 없으며
 - 기기 간에 같은 보드를 이어서 편집하기 어렵다.
 
-**Scatter**는 이 "자유형 메모 보드" 경험을 모든 기기에서, 최대한 가볍게 제공하는 것을 목표로 한다.
+**Scatter**는 이 "자유형 메모 보드" 경험을 Mac · iPad · iPhone 에서, 최대한 가볍게 제공하는 것을 목표로 한다.
+범위를 관리하기 위해 1차 개발은 Apple 플랫폼에 집중하고, Windows · Web · Android 는 추후 개발한다.
 
 ## 2. Scapple 핵심 경험 분석
 
@@ -26,13 +27,15 @@ Scapple(Literature & Latte)은 "종이에 아무렇게나 적고 선으로 잇�
 ## 3. 목표
 
 - **G1. 가벼움**: 네이티브 앱 수준의 실행 속도, 작은 설치 용량 (상세: [08-performance-budget](08-performance-budget.md))
-- **G2. 크로스플랫폼**: Windows, macOS, Web(PWA), iPadOS, iOS, Android — 하나의 코드베이스
+- **G2. Apple 멀티플랫폼**: macOS, iPadOS, iOS — 하나의 SwiftUI 코드베이스
+- **G2-1. 확장 가능성**: 파일 포맷·핵심 로직을 플랫폼 독립적으로 설계해, 추후 Windows · Web · Android 구현이 가능하도록 함
 - **G3. 오프라인 우선**: 네트워크 없이 모든 기능 동작, 파일은 로컬에 저장
 - **G4. 열린 포맷**: 사람이 읽을 수 있는 JSON 기반 `.scatter` 파일
 - **G5. 터치 친화**: iPad에서 손가락/Apple Pencil로 자연스럽게 편집
 
 ## 4. 비목표 (하지 않을 것)
 
+- Windows · Web · Android 앱 (v1.0 이후 별도 개발)
 - 실시간 다중 사용자 협업 (v1 이후 검토)
 - 계정/서버 기반 클라우드 서비스 — 동기화는 iCloud Drive / OneDrive / Google Drive 등 사용자의 폴더에 맡김
 - 손글씨 인식, AI 기능 (v1 범위 밖)
