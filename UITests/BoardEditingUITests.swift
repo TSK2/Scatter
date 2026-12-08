@@ -112,6 +112,81 @@ final class BoardEditingUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["drag me"].exists)
     }
 
+    // MARK: - M2 나머지: 복제 · 사각형 선택 · 핸들
+
+    @MainActor
+    func test편집_메뉴로_복제하면_노트가_하나_더_생긴다() throws {
+        let app = launchWithNewBoard()
+        createNote(app, at: CGVector(dx: 0.3, dy: 0.4))
+        editor(app).typeText("dup")
+        tapEmpty(app)
+
+        app.staticTexts["dup"].tap() // 선택
+        app.descendants(matching: .any)["menu.edit"].firstMatch.tap()
+        app.buttons["복제"].tap()
+
+        XCTAssertEqual(app.staticTexts.matching(identifier: "dup").count, 2)
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    @MainActor
+    func test선택_모드로_여러_노트를_골라_삭제한다() throws {
+        let app = launchWithNewBoard()
+        createNote(app, at: CGVector(dx: 0.3, dy: 0.4))
+        editor(app).typeText("one")
+        createNote(app, at: CGVector(dx: 0.55, dy: 0.5))
+        editor(app).typeText("two")
+        tapEmpty(app)
+
+        app.switches["선택 모드"].firstMatch.tap()
+        let start = canvas(app).coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.3))
+        let end = canvas(app).coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.7))
+        start.press(forDuration: 0.05, thenDragTo: end)
+        app.buttons["삭제"].tap()
+
+        XCTAssertFalse(app.staticTexts["one"].waitForExistence(timeout: 1))
+        XCTAssertFalse(app.staticTexts["two"].exists)
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    @MainActor
+    func test너비_핸들을_끌면_노트가_넓어진다() throws {
+        let app = launchWithNewBoard()
+        createNote(app, at: CGVector(dx: 0.3, dy: 0.4))
+        editor(app).typeText("wide")
+        tapEmpty(app)
+
+        let note = app.staticTexts["wide"]
+        note.tap()
+        let handle = app.descendants(matching: .any)["handle.resize"].firstMatch
+        XCTAssertTrue(handle.waitForExistence(timeout: 2), "선택하면 너비 핸들이 보여야 함")
+        let before = app.descendants(matching: .any).matching(identifier: "note").firstMatch.frame.width
+
+        let h = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        h.press(forDuration: 0.05, thenDragTo: h.withOffset(CGVector(dx: 120, dy: 0)))
+
+        let after = app.descendants(matching: .any).matching(identifier: "note").firstMatch.frame.width
+        XCTAssertGreaterThan(after, before + 60, "너비가 늘어야 함 (\(before) → \(after))")
+    }
+
+    @MainActor
+    func test연결_핸들로_다른_노트에_이어도_앱이_살아있다() throws {
+        let app = launchWithNewBoard()
+        createNote(app, at: CGVector(dx: 0.25, dy: 0.35))
+        editor(app).typeText("from")
+        createNote(app, at: CGVector(dx: 0.6, dy: 0.5))
+        editor(app).typeText("to")
+        tapEmpty(app)
+
+        app.staticTexts["from"].tap()
+        let handle = app.descendants(matching: .any)["handle.link"].firstMatch
+        XCTAssertTrue(handle.waitForExistence(timeout: 2), "선택하면 연결 핸들이 보여야 함")
+        handle.press(forDuration: 0.05, thenDragTo: app.staticTexts["to"])
+
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertTrue(app.staticTexts["from"].exists && app.staticTexts["to"].exists, "노트가 움직이지 않아야 함")
+    }
+
     // MARK: - 도우미
 
     @MainActor
