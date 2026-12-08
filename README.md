@@ -35,6 +35,31 @@
 | 10 | [Git 규칙](docs/10-git-convention.md) | 브랜치·커밋 컨벤션 |
 | 11 | [참고 자료](docs/11-references.md) | 참고 오픈소스, 파일 포맷, 라이선스 주의 |
 
+## 빌드
+
+요구 사항: Xcode 16 이상 (개발: Xcode 26.3)
+
+```bash
+# 핵심 로직 테스트
+cd Packages/ScatterCore && swift test
+
+# 앱 빌드 (macOS)
+xcodebuild -project Scatter.xcodeproj -scheme Scatter -destination 'platform=macOS' build
+```
+
+iPhone / iPad 실기기: `Scatter.xcodeproj` 를 Xcode로 열고 → Signing & Capabilities 에서 Team(본인 Apple ID) 선택 → 기기 연결 후 ▶︎ 실행.
+
+## 폴더 구조
+
+```
+App/                 SwiftUI 앱 (macOS · iPadOS · iOS 공용)
+Config/Info.plist    .scatter 문서 타입 등록
+Packages/ScatterCore 플랫폼 독립 핵심 로직 (모델, 파일 입출력, 기하)
+fixtures/            모든 플랫폼 공용 예제 파일
+schema/              .scatter JSON Schema
+docs/                기획 문서
+```
+
 ## 상태
 
-📝 기획 단계 (2026-12)
+🛠 M1 프로젝트 뼈대 완료 — 보드 보기, 팬/줌 (2026-12)
