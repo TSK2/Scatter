@@ -6,5 +6,6 @@ struct ScatterApp: App {
         DocumentGroup(newDocument: ScatterDocument()) { file in
             BoardView(document: file.$document)
         }
+        .commands { BoardCommands() }
     }
 }
