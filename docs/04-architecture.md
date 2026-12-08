@@ -1,69 +1,71 @@
 # 04. 아키텍처
 
-## 1. 저장소 구조 (모노레포, pnpm workspace)
+## 1. 저장소 구조
 
 ```
 Scatter/
-├─ packages/
-│  ├─ core/          # 순수 TypeScript. UI·플랫폼 의존성 0
-│  │  ├─ model/      #   Board, Note, Link, Region 타입
-│  │  ├─ commands/   #   AddNote, MoveNotes, Connect ... (undo/redo 단위)
-│  │  ├─ geometry/   #   좌표 변환, 히트 테스트, 공간 인덱스
-│  │  ├─ io/         #   .scatter 직렬화, 마이그레이션, 내보내기
-│  │  └─ layout/     #   정렬, 분배, 스택
-│  └─ ui/            # Svelte 5 컴포넌트 (Canvas, NoteView, LinkLayer, Toolbar)
-├─ apps/
-│  ├─ web/           # Vite + PWA. ui + 웹 플랫폼 어댑터
-│  └─ native/        # Tauri 2 (src-tauri). ui + 네이티브 플랫폼 어댑터
-│                    #   → Windows / macOS / iOS(iPad) / Android 빌드
+├─ Scatter.xcodeproj          # Multiplatform App 타깃 1개 (macOS / iOS / iPadOS)
+├─ App/
+│  ├─ ScatterApp.swift        # DocumentGroup 진입점
+│  ├─ Document/               # ScatterDocument: FileDocument
+│  ├─ Canvas/                 # CanvasView, NoteView, LinkLayer, SelectionOverlay
+│  ├─ Input/                  # 제스처 상태 머신, 키보드 단축키, 포인터/펜 구분
+│  ├─ Toolbar/                # 툴바, 노트 스타일 팝오버
+│  └─ Platform/               # #if os(macOS) / os(iOS) 분기 코드만 모음
+├─ Packages/
+│  └─ ScatterCore/            # Swift Package — UI/플랫폼 의존성 없음
+│     ├─ Model/               #   Board, Note, Link, Region, NoteStyle (Codable)
+│     ├─ Commands/            #   AddNote, MoveNotes, Connect … (undo 단위)
+│     ├─ Geometry/            #   좌표 변환, 히트 테스트, 공간 인덱스
+│     ├─ IO/                  #   직렬화, 버전 마이그레이션, 무결성 검사
+│     ├─ Export/              #   Markdown, OPML (텍스트 기반 내보내기)
+│     └─ Layout/              #   정렬, 분배, 스택
+├─ fixtures/                  # 예제 .scatter 파일 (모든 플랫폼 공용 테스트)
+├─ schema/                    # scatter.schema.json
 └─ docs/
 ```
 
 ## 2. 계층
 
 ```
-┌──────────────────────────────────────────┐
-│ apps/web  |  apps/native (Tauri)         │  플랫폼 어댑터 (파일, 메뉴, 공유)
-├──────────────────────────────────────────┤
-│ packages/ui  (Svelte)                    │  화면, 입력 → Command 발행
-├──────────────────────────────────────────┤
-│ packages/core                            │  상태, 명령, 기하, 직렬화
-└──────────────────────────────────────────┘
-```
-
-UI는 `PlatformAdapter` 인터페이스만 알고, 구현은 앱이 주입한다.
-
-```ts
-interface PlatformAdapter {
-  openFile(): Promise<{ name: string; text: string; handle?: unknown } | null>;
-  saveFile(text: string, handle?: unknown): Promise<unknown>;
-  exportBlob(name: string, blob: Blob): Promise<void>;
-  recentFiles(): Promise<RecentFile[]>;
-}
+┌───────────────────────────────────────────────┐
+│ App (SwiftUI)                                 │  화면, 입력 → Command 실행
+│   └ Platform: macOS 메뉴 / iOS 제스처 차이      │
+├───────────────────────────────────────────────┤
+│ ScatterCore (Swift Package)                   │  상태, 명령, 기하, 직렬화
+└───────────────────────────────────────────────┘
+        ▲ 나중에 다른 플랫폼은 이 층을 포팅 + fixtures 로 검증
 ```
 
 ## 3. 상태와 Undo/Redo
 
-- 단일 `BoardStore`가 `Board` 객체를 소유.
-- 모든 변경은 `Command { do(board), undo(board) }` 로만 수행 → 히스토리 스택에 push.
-- 드래그처럼 연속된 변경은 **드래그 종료 시 1개의 명령**으로 합침 (히스토리 폭증 방지).
-- 변경 시 `dirty` 플래그 → 1.5초 디바운스 자동 저장.
+- `ScatterDocument` 가 `Board`(값 타입 struct)를 소유, `@Observable` 뷰모델 `BoardViewModel` 이 화면 상태(선택, 카메라)를 관리
+- 모든 변경은 `Command` 프로토콜로만 수행하고 `UndoManager` 에 역연산 등록
+- 드래그 같은 연속 변경은 **제스처 종료 시 1개의 undo 단위**로 묶음
+- 저장은 `DocumentGroup` 이 자동 처리 (macOS 자동 저장·버전 관리, iOS 자동 저장)
 
 ## 4. 렌더링
 
-- 카메라: `{ x, y, zoom }`. 노트 레이어 전체에 CSS `transform: translate() scale()` 한 번만 적용 → 팬/줌 시 리플로우 없음.
-- **뷰포트 컬링**: 화면(+여백 1화면) 안의 노트만 DOM에 마운트. 공간 인덱스는 단순 균일 그리드(셀 512px)로 시작.
-- 연결선: 하나의 `<svg>` 레이어, 노트 경계 사각형끼리의 교차점을 계산해 직선/화살표 그림.
-- 노트 크기 측정: 텍스트 변경 시에만 `ResizeObserver`로 측정해 모델에 캐시.
+- 카메라 `{ offset, zoom }` → 노트 레이어 전체에 `scaleEffect` + `offset` 한 번만 적용
+- **뷰포트 컬링**: 화면(+여백) 안 노트만 `ForEach` 로 생성. 공간 인덱스는 균일 그리드(셀 512pt)
+- 연결선: SwiftUI `Canvas` 하나에서 모든 선·화살표를 그림 (노트 경계 사각형 교차점 계산)
+- 노트 텍스트: 보기 상태는 SwiftUI `Text`, 편집 상태일 때만 `NSTextView`/`UITextView` 로 교체 → 가벼움 유지
+- 성능 문제가 생기면 캔버스 전체를 `NSView`/`UIView` + Core Animation 레이어로 교체할 수 있도록 `CanvasView` 인터페이스를 좁게 유지
 
 ## 5. 입력 처리
 
-- Pointer Events 하나로 마우스·펜·터치 통합.
-- 제스처 상태 머신: `idle → pressing → (dragNote | dragCanvas | marquee | longPress) → idle`
-- 키보드 단축키는 `core/commands` 의 명령 ID에 매핑 (사용자 지정 대비).
+| 입력 | macOS | iPadOS / iOS |
+|------|-------|--------------|
+| 이동·선택 | 마우스 드래그 | 손가락 드래그 |
+| 팬 | 스크롤/트랙패드, Space+드래그 | 한 손가락(빈 곳), 두 손가락 |
+| 줌 | ⌘+스크롤, 핀치 | 핀치 |
+| 펜 | — | Apple Pencil → 사각형 선택 (`UITouch.type == .pencil`) |
+| 단축키 | `.keyboardShortcut`, 메뉴 `Commands` | 하드웨어 키보드 시 동일 |
+
+제스처 상태 머신: `idle → pressing → (dragNote | pan | marquee | longPress) → idle` 을 `ScatterCore` 밖, `App/Input` 에 둔다.
 
 ## 6. 성능 원칙
 
-- 핫 경로(드래그, 줌)에서 객체 생성 최소화, `requestAnimationFrame` 한 번에 반영
-- 무거운 작업(내보내기, 대용량 파일 파싱)은 Web Worker
-- 의존성 추가 시 번들 크기 영향 확인 필수 ([08](08-performance-budget.md))
+- 드래그 중에는 모델을 직접 바꾸지 않고 **임시 오프셋**만 그린 뒤 종료 시 커밋
+- 큰 파일 파싱·내보내기는 백그라운드 `Task`
+- 의존성 추가 금지가 기본 — 예외는 문서에 사유 기록 ([08](08-performance-budget.md))
