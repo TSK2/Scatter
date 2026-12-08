@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/TSK2/Scatter/schema/scatter.schema.json",
+  "title": "Scatter Board",
+  "description": ".scatter 파일 포맷 v1. 사람이 읽는 명세는 docs/05-data-model.md",
+  "type": "object",
+  "required": ["format", "version", "meta"],
+  "properties": {
+    "format": { "const": "scatter" },
+    "version": { "type": "integer", "minimum": 1 },
+    "meta": {
+      "type": "object",
+      "required": ["title", "createdAt", "updatedAt"],
+      "properties": {
+        "title": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "gridSnap": { "type": "boolean", "default": false },
+        "theme": { "enum": ["light", "dark"] }
+      }
+    },
+    "styles": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/noteStyle" }
+    },
+    "notes": { "type": "array", "items": { "$ref": "#/$defs/note" } },
+    "links": { "type": "array", "items": { "$ref": "#/$defs/link" } },
+    "regions": { "type": "array", "items": { "$ref": "#/$defs/region" } }
+  },
+  "$defs": {
+    "id": { "type": "string", "minLength": 1 },
+    "color": {
+      "description": "#RRGGBB, #RRGGBBAA, 또는 빈 문자열(시스템 기본 색)",
+      "type": "string",
+      "pattern": "^(#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?)?$"
+    },
+    "border": { "enum": ["none", "square", "rounded", "cloud"] },
+    "noteStyle": {
+      "type": "object",
+      "required": ["fill", "stroke", "textColor", "border", "fontSize"],
+      "properties": {
+        "fill": { "$ref": "#/$defs/color" },
+        "stroke": { "$ref": "#/$defs/color" },
+        "textColor": { "$ref": "#/$defs/color" },
+        "border": { "$ref": "#/$defs/border" },
+        "fontSize": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "noteStyleOverride": {
+      "type": "object",
+      "properties": {
+        "fill": { "$ref": "#/$defs/color" },
+        "stroke": { "$ref": "#/$defs/color" },
+        "textColor": { "$ref": "#/$defs/color" },
+        "border": { "$ref": "#/$defs/border" },
+        "fontSize": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "note": {
+      "type": "object",
+      "required": ["id", "x", "y", "w", "text"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number", "minimum": 40 },
+        "text": { "type": "string", "description": "**굵게** *기울임* ~~취소선~~" },
+        "style": { "type": "string" },
+        "overrides": { "$ref": "#/$defs/noteStyleOverride" }
+      }
+    },
+    "link": {
+      "type": "object",
+      "required": ["id", "from", "to", "kind", "arrow"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "from": { "$ref": "#/$defs/id" },
+        "to": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["dotted", "solid"] },
+        "arrow": { "enum": ["none", "forward", "backward", "both"] },
+        "label": { "type": "string" }
+      }
+    },
+    "region": {
+      "type": "object",
+      "required": ["id", "x", "y", "w", "h", "color"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number", "minimum": 0 },
+        "h": { "type": "number", "minimum": 0 },
+        "color": { "$ref": "#/$defs/color" },
+        "title": { "type": "string" }
+      }
+    }
+  }
+}
