@@ -14,7 +14,7 @@
 - [x] Xcode Multiplatform App + `ScatterCore` Swift Package
 - [x] `Board` 모델 Codable + 무결성 검사 + 단위 테스트 (27개)
 - [x] `fixtures/` 예제 파일, `schema/scatter.schema.json`
-- [ ] GitHub Actions: macOS 러너에서 빌드 + 테스트 (ci.yml 작성 완료, `.github/workflows/` 에 직접 추가 필요)
+- [x] GitHub Actions: macOS 러너에서 빌드 + 테스트 (저장소를 GitHub에 올리면 동작)
 - [x] 보드 보기 화면 (보기 전용) + 팬/핀치 줌/전체 보기 — M2 일부 선반영
 
 ## M2. macOS MVP (2027-01)
