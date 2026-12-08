@@ -7,6 +7,7 @@ public enum NoteBorder: String, Codable, Sendable, CaseIterable {
 }
 
 /// 노트 스타일. 색상은 `#RRGGBB` 또는 `#RRGGBBAA` 문자열로 저장한다.
+/// 빈 문자열은 "시스템 기본 색" (라이트/다크 모드를 따라감).
 public struct NoteStyle: Codable, Equatable, Hashable, Sendable {
     public var fill: String
     public var stroke: String
@@ -17,7 +18,7 @@ public struct NoteStyle: Codable, Equatable, Hashable, Sendable {
     public init(
         fill: String = "#00000000",
         stroke: String = "#00000000",
-        textColor: String = "#1F1F1F",
+        textColor: String = "",
         border: NoteBorder = .none,
         fontSize: Double = 14
     ) {
