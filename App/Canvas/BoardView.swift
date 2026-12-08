@@ -22,8 +22,6 @@ struct BoardView: View {
     @State var noteSizes: [String: CGSize] = [:]
     @State var selection: Set<String> = []
     @State var editingID: String?
-    /// 편집 중인 노트의 글자 (노트 ID로 보드에 반영)
-    @State var editText = ""
     /// 편집을 시작하기 직전의 보드 (편집 전체를 실행 취소 1번으로 묶기 위해)
     @State var editStart: Board?
     @State var noteDrag: NoteDrag?
@@ -179,17 +177,16 @@ struct BoardView: View {
     private func noteItem(_ note: Note, isDropTarget: Bool) -> some View {
         let style = board.resolvedStyle(for: note)
         if note.id == editingID {
-            // 주의: `$document.board.notes[index].text` 처럼 배열 위치로 바인딩하면
-            // 편집 종료 때 노트가 삭제된 뒤 SwiftUI가 옛 위치를 읽어 크래시가 난다.
-            // 그래서 편집 중 글자는 별도 상태(editText)에 두고 ID로 보드에 반영한다.
+            // 주의 1: `$document.board.notes[index].text` 처럼 배열 위치로 바인딩하면
+            //   편집 종료 때 노트가 삭제된 뒤 SwiftUI가 옛 위치를 읽어 크래시가 난다.
+            // 주의 2: 여러 노트가 글자 상태 하나를 같이 쓰면, 한글 입력기가 앞 노트에서
+            //   조합 중이던 글자를 늦게 확정할 때 그 글자가 새 노트로 들어간다.
+            // → 입력 칸마다 "자기 노트 ID"로만 읽고 쓰는 바인딩을 만든다. (없으면 빈 글자, 쓰기는 무시)
             NoteChrome(style: style, width: note.w, isSelected: true) {
-                TextField("", text: $editText, axis: .vertical)
+                TextField("", text: textBinding(for: note.id), axis: .vertical)
                     .textFieldStyle(.plain)
                     .focused($focusedNote, equals: note.id)
                     .accessibilityIdentifier("note.editor")
-                    .onChange(of: editText) { _, text in
-                        if let id = editingID { document.board.setText(text, of: id) }
-                    }
                     .onSubmit { endEditing() }
                     .onKeyPress(.escape) {
                         endEditing()
@@ -288,6 +285,7 @@ struct BoardView: View {
                 Label("선택 모드", systemImage: "rectangle.dashed")
             }
             .help("켜면 빈 곳을 끌어 여러 노트를 선택")
+            .accessibilityIdentifier("toggle.selectMode")
             #endif
 
             Button("삭제", systemImage: "trash") { deleteSelection() }

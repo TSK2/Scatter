@@ -68,10 +68,19 @@ extension BoardView {
         beginEditing(id, before: before)
     }
 
+    /// 입력 칸 하나가 쓰는 바인딩: 정해진 노트 ID의 글자만 읽고 쓴다.
+    /// 노트가 이미 지워졌으면 빈 글자를 돌려주고, 쓰기는 무시한다 (크래시·글자 섞임 방지).
+    func textBinding(for id: String) -> Binding<String> {
+        let doc = $document
+        return Binding(
+            get: { doc.wrappedValue.board.note(id: id)?.text ?? "" },
+            set: { doc.wrappedValue.board.setText($0, of: id) }
+        )
+    }
+
     func beginEditing(_ id: String, before: Board? = nil) {
         if editingID != nil, editingID != id { endEditing() }
         editStart = before ?? document.board
-        editText = board.note(id: id)?.text ?? ""
         editingID = id
         selection = [id]
         // 편집용 TextField 가 화면에 생긴 다음 포커스를 준다
