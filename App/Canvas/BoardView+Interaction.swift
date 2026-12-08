@@ -32,8 +32,12 @@ extension BoardView {
         return result
     }
 
-    /// 노트 하나를 끌고 있을 때, 놓으면 연결될 노트.
+    /// 노트 하나(또는 연결 핸들)를 끌고 있을 때, 놓으면 연결될 노트.
     func currentDropTarget(_ cam: Camera) -> String? {
+        if let link = linkDrag {
+            return board.noteID(at: cam.toCanvas(link.location, viewSize: viewSize), excluding: [link.from],
+                                height: noteHeight)
+        }
         guard let drag = noteDrag, drag.ids.count == 1 else { return nil }
         return board.noteID(at: cam.toCanvas(drag.location, viewSize: viewSize), excluding: drag.ids, height: noteHeight)
     }
@@ -117,12 +121,64 @@ extension BoardView {
         }
     }
 
+    func selectAll() {
+        endEditing()
+        selection = Set(board.notes.map(\.id))
+    }
+
     func deleteSelection() {
         guard !selection.isEmpty, editingID == nil else { return }
         let before = document.board
         document.board.deleteNotes(selection)
         selection = []
         commit("삭제", before: before)
+    }
+
+    // MARK: - 복사 · 붙여넣기 · 복제
+
+    func copySelection() {
+        guard let clip = board.clip(of: selection) else { return }
+        Clipboard.write(clip)
+        pasteCount = 0
+    }
+
+    func cutSelection() {
+        guard !selection.isEmpty else { return }
+        copySelection()
+        let before = document.board
+        document.board.deleteNotes(selection)
+        selection = []
+        commit("오려두기", before: before)
+        pasteCount = -1 // 오려둔 자리에 그대로 붙여넣기
+    }
+
+    func paste() {
+        endEditing()
+        let content = Clipboard.read()
+        let before = document.board
+        if let clip = content.clip {
+            pasteCount += 1
+            let step = Double(24 * pasteCount)
+            selection = Set(document.board.paste(clip, offset: Point(step, step)))
+        } else if let text = content.text {
+            let center = liveCamera.toCanvas(CGPoint(x: viewSize.width / 2, y: viewSize.height / 2), viewSize: viewSize)
+            if let id = document.board.pasteText(text, at: center) { selection = [id] }
+        }
+        commit("붙여넣기", before: before)
+    }
+
+    func duplicateSelection() {
+        guard editingID == nil, let clip = board.clip(of: selection) else { return }
+        let before = document.board
+        selection = Set(document.board.paste(clip, offset: Point(24, 24)))
+        commit("복제", before: before)
+    }
+
+    func setLinkStyle(kind: LinkKind? = nil, arrow: LinkArrow? = nil) {
+        guard selection.count >= 2 else { return }
+        let before = document.board
+        document.board.setLinkStyle(among: selection, kind: kind, arrow: arrow)
+        commit("연결 모양", before: before)
     }
 
     // MARK: - 노트 드래그 (이동 / 연결)
@@ -154,13 +210,7 @@ extension BoardView {
            let target = board.noteID(
                at: cam.toCanvas(value.location, viewSize: viewSize), excluding: drag.ids, height: noteHeight)
         {
-            let arrow = Modifiers.option
-            document.board.toggleLink(
-                between: source, and: target,
-                kind: arrow ? .solid : .dotted,
-                arrow: arrow ? .forward : .none
-            )
-            commit("연결", before: before)
+            toggleLink(source, target, before: before)
             return
         }
 
@@ -169,16 +219,80 @@ extension BoardView {
         commit("이동", before: before)
     }
 
-    // MARK: - 화면 이동 · 확대
+    private func toggleLink(_ a: String, _ b: String, before: Board) {
+        let arrow = Modifiers.option
+        document.board.toggleLink(
+            between: a, and: b,
+            kind: arrow ? .solid : .dotted,
+            arrow: arrow ? .forward : .none
+        )
+        commit("연결", before: before)
+    }
 
-    var panGesture: some Gesture {
-        DragGesture(minimumDistance: 1)
-            .updating($panTranslation) { value, state, _ in state = value.translation }
-            .onEnded { value in
-                camera.pan.width += value.translation.width
-                camera.pan.height += value.translation.height
+    // MARK: - 선택 핸들 (너비 조절 · 연결)
+
+    func resizeGesture(_ id: String) -> some Gesture {
+        DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.space))
+            .onChanged { value in
+                if resizing == nil, let note = board.note(id: id) {
+                    resizing = Resizing(id: id, startWidth: note.w, before: document.board)
+                }
+                guard let r = resizing else { return }
+                document.board.setWidth(r.startWidth + Double(value.translation.width / liveCamera.zoom), of: r.id)
+            }
+            .onEnded { _ in
+                if let r = resizing { commit("너비 조절", before: r.before) }
+                resizing = nil
             }
     }
+
+    func linkHandleGesture(_ id: String) -> some Gesture {
+        DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.space))
+            .onChanged { value in linkDrag = LinkDrag(from: id, location: value.location) }
+            .onEnded { value in
+                linkDrag = nil
+                let before = document.board
+                let p = liveCamera.toCanvas(value.location, viewSize: viewSize)
+                if let target = board.noteID(at: p, excluding: [id], height: noteHeight) {
+                    toggleLink(id, target, before: before)
+                }
+            }
+    }
+
+    // MARK: - 빈 곳 드래그 (화면 이동 / 사각형 선택)
+
+    var backgroundDragGesture: some Gesture {
+        DragGesture(minimumDistance: 2, coordinateSpace: .named(Self.space))
+            .onChanged { value in
+                if dragSelects {
+                    if marquee == nil { endEditing() }
+                    marquee = Marquee(start: value.startLocation, end: value.location)
+                } else {
+                    panDrag = value.translation
+                }
+            }
+            .onEnded { value in
+                if let m = marquee {
+                    finishMarquee(m)
+                    marquee = nil
+                } else {
+                    camera.pan.width += value.translation.width
+                    camera.pan.height += value.translation.height
+                    panDrag = .zero
+                }
+            }
+    }
+
+    private func finishMarquee(_ m: Marquee) {
+        let cam = liveCamera
+        let a = cam.toCanvas(m.start, viewSize: viewSize)
+        let b = cam.toCanvas(m.end, viewSize: viewSize)
+        let area = Rect(x: min(a.x, b.x), y: min(a.y, b.y), w: abs(b.x - a.x), h: abs(b.y - a.y))
+        let ids = board.noteIDs(intersecting: area, height: noteHeight)
+        selection = Modifiers.shift ? selection.union(ids) : ids
+    }
+
+    // MARK: - 확대
 
     var zoomGesture: some Gesture {
         MagnifyGesture()
@@ -207,7 +321,14 @@ extension BoardView {
     func exportPNG() {
         endEditing()
         guard let data = PNGExport.render(board: board, height: noteHeight) else { return }
-        pngFile = PNGFile(data: data)
-        isExportingPNG = true
+        exportFile = ExportFile(data: data, contentType: .png)
+        isExporting = true
+    }
+
+    func exportSVG() {
+        endEditing()
+        guard let svg = SVGExport.render(board, height: noteHeight) else { return }
+        exportFile = ExportFile(data: Data(svg.utf8), contentType: .svg)
+        isExporting = true
     }
 }
