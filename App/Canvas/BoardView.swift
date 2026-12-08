@@ -20,9 +20,12 @@ struct BoardView: View {
     @State var noteSizes: [String: CGSize] = [:]
     @State var selection: Set<String> = []
     @State var editingID: String?
+    /// 편집 중인 노트의 글자 (노트 ID로 보드에 반영)
+    @State var editText = ""
     /// 편집을 시작하기 직전의 보드 (편집 전체를 실행 취소 1번으로 묶기 위해)
     @State var editStart: Board?
     @State var noteDrag: NoteDrag?
+    @State var lastBackgroundTap: BackgroundTap?
     @State var undoBox = UndoBox()
     @State var pngFile: PNGFile?
     @State var isExportingPNG = false
@@ -35,6 +38,11 @@ struct BoardView: View {
         var ids: Set<String>
         var translation: CGSize
         /// 포인터 위치 (보드 좌표계 = 화면 좌표)
+        var location: CGPoint
+    }
+
+    struct BackgroundTap: Equatable {
+        var time: Date
         var location: CGPoint
     }
 
@@ -120,21 +128,29 @@ struct BoardView: View {
             .fill(.background)
             .contentShape(Rectangle())
             .gesture(panGesture)
+            // 한 번 탭 / 두 번 탭을 직접 구분한다. (SwiftUI의 count: 2 탭 제스처는
+            // 한 번 탭 제스처와 같이 붙이면 iPad에서 인식되지 않았다)
             .simultaneousGesture(
-                SpatialTapGesture(count: 2, coordinateSpace: .named(Self.space))
-                    .onEnded { createNote(atScreen: $0.location) }
+                SpatialTapGesture(coordinateSpace: .named(Self.space))
+                    .onEnded { handleBackgroundTap(at: $0.location) }
             )
-            .simultaneousGesture(TapGesture().onEnded { tapBackground() })
     }
 
     @ViewBuilder
     private func noteItem(_ note: Note, isDropTarget: Bool) -> some View {
         let style = board.resolvedStyle(for: note)
-        if note.id == editingID, let index = board.notes.firstIndex(where: { $0.id == note.id }) {
+        if note.id == editingID {
+            // 주의: `$document.board.notes[index].text` 처럼 배열 위치로 바인딩하면
+            // 편집 종료 때 노트가 삭제된 뒤 SwiftUI가 옛 위치를 읽어 크래시가 난다.
+            // 그래서 편집 중 글자는 별도 상태(editText)에 두고 ID로 보드에 반영한다.
             NoteChrome(style: style, width: note.w, isSelected: true) {
-                TextField("", text: $document.board.notes[index].text, axis: .vertical)
+                TextField("", text: $editText, axis: .vertical)
                     .textFieldStyle(.plain)
                     .focused($focusedNote, equals: note.id)
+                    .accessibilityIdentifier("note.editor")
+                    .onChange(of: editText) { _, text in
+                        if let id = editingID { document.board.setText(text, of: id) }
+                    }
                     .onSubmit { endEditing() }
                     .onKeyPress(.escape) {
                         endEditing()
@@ -148,6 +164,7 @@ struct BoardView: View {
                 isSelected: selection.contains(note.id),
                 isDropTarget: isDropTarget
             )
+            .accessibilityIdentifier("note")
             .onTapGesture(count: 2) { beginEditing(note.id) }
             .onTapGesture { tapNote(note.id) }
             .gesture(noteDragGesture(note.id))

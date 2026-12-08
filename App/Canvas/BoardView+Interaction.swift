@@ -67,6 +67,7 @@ extension BoardView {
     func beginEditing(_ id: String, before: Board? = nil) {
         if editingID != nil, editingID != id { endEditing() }
         editStart = before ?? document.board
+        editText = board.note(id: id)?.text ?? ""
         editingID = id
         selection = [id]
         // 편집용 TextField 가 화면에 생긴 다음 포커스를 준다
@@ -100,6 +101,20 @@ extension BoardView {
     func tapBackground() {
         endEditing()
         selection = []
+    }
+
+    /// 빈 곳 탭: 0.4초 안에 가까운 곳(24pt)을 한 번 더 누르면 두 번 탭 → 새 노트.
+    func handleBackgroundTap(at location: CGPoint, now: Date = Date()) {
+        if let last = lastBackgroundTap,
+           now.timeIntervalSince(last.time) < 0.4,
+           hypot(location.x - last.location.x, location.y - last.location.y) < 24
+        {
+            lastBackgroundTap = nil
+            createNote(atScreen: location)
+        } else {
+            lastBackgroundTap = BackgroundTap(time: now, location: location)
+            tapBackground()
+        }
     }
 
     func deleteSelection() {
