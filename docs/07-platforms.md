@@ -45,5 +45,7 @@
 ## 5. 개발·테스트 환경
 
 - 개발 기기: MacBook Air (Apple Silicon) + Xcode
-- 실기기 테스트: 무료 Apple ID로 본인 iPhone/iPad에 직접 설치 가능 (7일 서명 유지)
+- 실기기 테스트: **본인 소유 iPhone · iPad** 를 Mac에 연결해 Xcode에서 직접 빌드·설치
+  - 무료 Apple ID 서명은 7일간 유지 → 만료 시 다시 빌드
+  - M2(macOS MVP) 단계부터 iPad·iPhone 빌드도 매 마일스톤마다 확인해, 플랫폼 분기 문제를 일찍 발견
 - TestFlight·App Store 배포는 Apple Developer Program(유료) 가입 후 진행
