@@ -1551,6 +1551,136 @@
           }
         }
       }
+    },
+    "Markdown 개요…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown Outline…"
+          }
+        }
+      }
+    },
+    "OPML 개요…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OPML Outline…"
+          }
+        }
+      }
+    },
+    "배경 영역으로 묶기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group in Background Area"
+          }
+        }
+      }
+    },
+    "영역으로 묶기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group"
+          }
+        }
+      }
+    },
+    "개요로 내보내기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export as Outline"
+          }
+        }
+      }
+    },
+    "개요 미리보기 (%lld개 항목)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outline Preview (%lld items)"
+          }
+        }
+      }
+    },
+    "파일 내용": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File Contents"
+          }
+        }
+      }
+    },
+    "형식": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format"
+          }
+        }
+      }
+    },
+    "복사": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy"
+          }
+        }
+      }
+    },
+    "복사됨": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied"
+          }
+        }
+      }
+    },
+    "파일로 저장": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save to File"
+          }
+        }
+      }
+    },
+    "[이미지]": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Image]"
+          }
+        }
+      }
+    },
+    "연결선으로 이어진 노트끼리 하나의 묶음이 돼요. 묶음의 맨 위 노트(스타일 프리셋이 있으면 그 노트)가 제목이 되고, 거기서 연결을 따라 가까운 노트가 아래 단계가 돼요. 같은 단계는 위→아래, 왼쪽→오른쪽 순서예요. 연결 안 된 노트는 따로 한 줄씩 들어가요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected notes form one group. The top note of each group (or the one with a style preset) becomes the heading, and notes reached through connections become lower levels. Siblings go top to bottom, then left to right. Unconnected notes each get their own line."
+          }
+        }
+      }
     }
   }
 }
