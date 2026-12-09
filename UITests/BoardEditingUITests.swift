@@ -685,8 +685,50 @@ final class BoardEditingUITests: XCTestCase {
         let before = connect.frame
         XCTAssertFalse(app.buttons["bar.group"].firstMatch.isEnabled, "고른 노트가 없으면 흐림")
         app.staticTexts["fixed"].tap()
-        XCTAssertTrue(app.buttons["bar.group"].firstMatch.isEnabled)
+        let enabled = NSPredicate(format: "isEnabled == true")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: enabled, evaluatedWith: app.buttons["bar.group"].firstMatch)], timeout: 3), .completed)
         XCTAssertEqual(connect.frame.minX, before.minX, accuracy: 1, "선 긋기 버튼 자리가 그대로")
+    }
+
+    // MARK: - 배경 · 글꼴 · 글자 색 (짧게)
+
+    @MainActor
+    func test보드_배경색과_무늬() throws {
+        let app = launchWithNewBoard()
+        openStylePanel(app) // 아무것도 안 고르면 보드 꾸미기
+        let cream = app.buttons["swatch.#FFF8E1"].firstMatch
+        XCTAssertTrue(cream.waitForExistence(timeout: 2), "보드 배경색 칸")
+        cream.tap()
+        XCTAssertTrue(waitFor(app, "bg=#FFF8E1"), "\(debugInfo(app))")
+        app.descendants(matching: .any)["board.pattern"].firstMatch.buttons["점"].tap()
+        XCTAssertTrue(waitFor(app, "pat=dots"), "\(debugInfo(app))")
+    }
+
+    @MainActor
+    func test노트_글꼴을_명조로() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("font", CGVector(dx: 0.25, dy: 0.25))])
+        app.staticTexts["font"].tap()
+        openStylePanel(app)
+        let menu = app.descendants(matching: .any)["style.font"].firstMatch
+        scrollPanel(app, to: menu)
+        menu.tap()
+        app.buttons["명조"].firstMatch.tap()
+        XCTAssertTrue(waitFor(app, "font=serif"), "\(debugInfo(app))")
+    }
+
+    @MainActor
+    func test키보드_막대로_글자에_색() throws {
+        let app = launchWithNewBoard()
+        createNote(app, at: CGVector(dx: 0.3, dy: 0.25))
+        let color = app.buttons["kb.color"].firstMatch
+        XCTAssertTrue(color.waitForExistence(timeout: 3), "글자 색 버튼")
+        color.tap()
+        app.buttons["빨강"].firstMatch.tap()
+        editor(app).typeText("hi")
+        app.buttons["kb.done"].firstMatch.tap()
+        XCTAssertTrue(waitFor(app, "text={#E53935}hi{/}"), "\(debugInfo(app))")
+        XCTAssertTrue(app.staticTexts["hi"].waitForExistence(timeout: 2), "표시는 숨기고 글자만 보임")
     }
 
     // MARK: - 화면 투어 (사용자 테스트용 스크린샷; SCATTER_TOUR=1 일 때만)
