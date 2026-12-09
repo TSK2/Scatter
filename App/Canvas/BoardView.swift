@@ -1,4 +1,7 @@
 import PhotosUI
+#if os(iOS)
+import UIKit
+#endif
 import ScatterCore
 import SwiftUI
 
@@ -190,7 +193,7 @@ struct BoardView: View {
 
             #if DEBUG
             // UI 테스트용: 실행 취소 기록 상태 (화면에는 안 보임)
-            Text(verbatim: "undo=\(undoManager?.undoActionName ?? "nil")|can=\(undoManager?.canUndo == true)|links=\(board.links.count)|notes=\(board.notes.count)")
+            Text(verbatim: "undo=\(undoManager?.undoActionName ?? "nil")|can=\(undoManager?.canUndo == true)|links=\(board.links.count)|notes=\(board.notes.count)|images=\(board.assets.count)|border=\(board.notes.last.map { board.resolvedStyle(for: $0).border.rawValue } ?? "-")|size=\(board.notes.last.map { Int(board.resolvedStyle(for: $0).fontSize) } ?? 0)|line=\(board.links.first.map { "\($0.kind.rawValue),\($0.isCurved ? "curved" : "straight"),\($0.lineWidth)" } ?? "-")")
                 .font(.system(size: 1))
                 .opacity(0.01)
                 .allowsHitTesting(false)
@@ -242,6 +245,17 @@ struct BoardView: View {
             }
             return !items.isEmpty
         }
+        #if DEBUG && os(iOS)
+        .onAppear {
+            // UI 테스트용: 기기에서는 테스트 러너가 클립보드를 쓸 수 없어서 앱이 직접 그림을 올려 둔다
+            if ProcessInfo.processInfo.environment["SCATTER_TEST_PASTE_IMAGE"] == "1" {
+                UIPasteboard.general.image = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200)).image { ctx in
+                    UIColor.systemRed.setFill()
+                    ctx.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
+                }
+            }
+        }
+        #endif
         .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
