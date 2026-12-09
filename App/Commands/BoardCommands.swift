@@ -17,8 +17,17 @@ struct BoardActions {
     var setLinkKind: (LinkKind) -> Void
     var setArrow: (LinkArrow) -> Void
     var nudge: (Double, Double) -> Void
+    var align: (AlignEdge) -> Void
+    var distribute: (LayoutAxis) -> Void
+    var stack: () -> Void
+    var makeRegion: () -> Void
+    var gridOn: Bool
+    var toggleGrid: () -> Void
     var exportPNG: () -> Void
     var exportSVG: () -> Void
+    var exportPDF: () -> Void
+    var exportMarkdown: () -> Void
+    var exportOPML: () -> Void
 }
 
 private struct BoardActionsKey: FocusedValueKey {
@@ -100,12 +109,59 @@ struct BoardCommands: Commands {
                 Button("오른쪽으로 10pt") { actions?.nudge(10, 0) }.keyboardShortcut(.rightArrow, modifiers: .shift)
             }
             .disabled(!enabled)
+
+            Divider()
+            let count = boardHandlesEdit ? (actions?.selectionCount ?? 0) : 0
+            Menu("정렬") {
+                Button("왼쪽") { actions?.align(.left) }
+                Button("가로 가운데") { actions?.align(.centerX) }
+                Button("오른쪽") { actions?.align(.right) }
+                Divider()
+                Button("위") { actions?.align(.top) }
+                Button("세로 가운데") { actions?.align(.centerY) }
+                Button("아래") { actions?.align(.bottom) }
+            }
+            .disabled(count < 2)
+            Button("가로로 균등 분배") { actions?.distribute(.horizontal) }.disabled(count < 3)
+            Button("세로로 균등 분배") { actions?.distribute(.vertical) }.disabled(count < 3)
+            Button("쌓기") { actions?.stack() }
+                .keyboardShortcut("k", modifiers: [.command, .option])
+                .disabled(count < 2)
+            Divider()
+            Button("배경 영역 만들기") { actions?.makeRegion() }
+                .keyboardShortcut("b", modifiers: [.command, .option])
+                .disabled(count < 1)
+            if actions?.gridOn == true {
+                Button("격자에 맞추기 끄기") { actions?.toggleGrid() }
+            } else {
+                Button("격자에 맞추기 켜기") { actions?.toggleGrid() }.disabled(actions == nil)
+            }
+        }
+
+        // 노트 글자 편집 중에만: 선택한 글자를 서식 기호로 감싼다
+        CommandMenu("서식") {
+            let editing = actions?.isEditing == true
+            Button("굵게") { EditorBridge.shared.bold() }
+                .keyboardShortcut("b")
+                .disabled(!editing)
+            Button("기울임") { EditorBridge.shared.italic() }
+                .keyboardShortcut("i")
+                .disabled(!editing)
+            Button("취소선") { EditorBridge.shared.strikethrough() }
+                .keyboardShortcut("x", modifiers: [.command, .shift])
+                .disabled(!editing)
         }
 
         CommandGroup(after: .importExport) {
             Button("PNG로 내보내기…") { actions?.exportPNG() }
                 .disabled(actions?.hasNotes != true)
             Button("SVG로 내보내기…") { actions?.exportSVG() }
+                .disabled(actions?.hasNotes != true)
+            Button("PDF로 내보내기…") { actions?.exportPDF() }
+                .disabled(actions?.hasNotes != true)
+            Button("Markdown 개요로 내보내기…") { actions?.exportMarkdown() }
+                .disabled(actions?.hasNotes != true)
+            Button("OPML 개요로 내보내기…") { actions?.exportOPML() }
                 .disabled(actions?.hasNotes != true)
         }
     }
