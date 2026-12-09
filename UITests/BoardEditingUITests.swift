@@ -512,6 +512,105 @@ final class BoardEditingUITests: XCTestCase {
         XCTAssertTrue(waitFor(app, "line=dashed,curved,3.0"), "곡선: \(debugInfo(app))")
     }
 
+    // MARK: - 화면 투어 (사용자 테스트용 스크린샷; SCATTER_TOUR=1 일 때만)
+
+    @MainActor
+    private func shot(_ name: String) {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    @MainActor
+    private func closePopover(_ app: XCUIApplication) {
+        let dismiss = app.otherElements["PopoverDismissRegion"].firstMatch
+        if dismiss.exists { dismiss.tap() }
+    }
+
+    @MainActor
+    private func quick(_ app: XCUIApplication, _ text: String, _ style: String) {
+        app.staticTexts[text].firstMatch.tap()
+        app.buttons["button.style"].tap()
+        let b = app.buttons["quick.\(style)"].firstMatch
+        if b.waitForExistence(timeout: 2) { b.tap() }
+        closePopover(app)
+    }
+
+    @MainActor
+    func test투어_화면_스크린샷() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SCATTER_TOUR"] == "1", "스크린샷 투어할 때만 실행")
+        let app = launchWithNewBoard(environment: ["SCATTER_TEST_PASTE_IMAGE": "1"])
+        shot("01-빈-보드")
+
+        makeNotes(app, [
+            ("기말 과제 계획", CGVector(dx: 0.38, dy: 0.12)),
+            ("자료 조사", CGVector(dx: 0.12, dy: 0.26)),
+            ("질문: 분량은 몇 쪽?", CGVector(dx: 0.62, dy: 0.26)),
+            ("금요일 마감", CGVector(dx: 0.12, dy: 0.40)),
+            ("초안 쓰기", CGVector(dx: 0.62, dy: 0.40)),
+        ])
+        for child in ["자료 조사", "질문: 분량은 몇 쪽?", "초안 쓰기"] {
+            app.staticTexts[child].firstMatch.press(forDuration: 0.2, thenDragTo: app.staticTexts["기말 과제 계획"].firstMatch)
+        }
+        app.staticTexts["금요일 마감"].firstMatch.press(forDuration: 0.2, thenDragTo: app.staticTexts["초안 쓰기"].firstMatch)
+        shot("02-노트와-기본-연결선")
+
+        quick(app, "기말 과제 계획", "title")
+        quick(app, "자료 조사", "highlight")
+        quick(app, "질문: 분량은 몇 쪽?", "question")
+        quick(app, "금요일 마감", "memo")
+        quick(app, "초안 쓰기", "todo")
+        shot("03-빠른-스타일-적용")
+
+        // 스타일 패널 (노트 하나)
+        app.staticTexts["자료 조사"].firstMatch.tap()
+        app.buttons["button.style"].tap()
+        _ = app.descendants(matching: .any)["panel.style"].waitForExistence(timeout: 2)
+        shot("04-스타일-패널-위")
+        app.descendants(matching: .any)["panel.style"].firstMatch.swipeUp()
+        shot("05-스타일-패널-아래")
+        closePopover(app)
+
+        // 연결선 설정 (두 노트 선택)
+        tapEmpty(app)
+        selectAll(app)
+        app.buttons["button.style"].tap()
+        let kind = app.descendants(matching: .any)["line.kind"].firstMatch
+        scrollPanel(app, to: kind)
+        if kind.exists { kind.buttons["파선"].tap() }
+        let curved = app.switches["line.curved"].firstMatch
+        scrollPanel(app, to: curved)
+        if curved.exists { curved.tap() }
+        shot("06-연결선-설정")
+        closePopover(app)
+        tapEmpty(app)
+
+        // 이미지 넣기
+        app.descendants(matching: .any)["menu.image"].firstMatch.tap()
+        shot("07-이미지-넣기-메뉴")
+        app.buttons["붙여넣기"].firstMatch.tap()
+        _ = waitFor(app, "images=1", timeout: 5)
+        tapEmpty(app)
+        shot("08-이미지-노트")
+
+        // 연결 그리기 모드
+        app.buttons["bar.connectMode"].tap()
+        shot("09-연결-그리기-모드")
+        app.buttons["bar.connectMode"].tap()
+
+        app.descendants(matching: .any)["menu.edit"].firstMatch.tap()
+        shot("10-편집-메뉴")
+        closePopover(app); tapEmpty(app)
+        app.descendants(matching: .any)["menu.arrange"].firstMatch.tap()
+        shot("11-정렬-메뉴")
+        closePopover(app); tapEmpty(app)
+        app.buttons["내보내기"].firstMatch.tap()
+        shot("12-내보내기-메뉴")
+        closePopover(app)
+    }
+
     // MARK: - 테스트 문서 정리
 
     /// 문서를 닫고, 문서 선택 화면에서 `title` 문서를 지운 뒤 사라졌는지 확인한다.
