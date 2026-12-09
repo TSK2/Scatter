@@ -26,7 +26,7 @@ struct NoteChrome<Content: View>: View {
     }
 
     var body: some View {
-        let font = Font.system(size: CGFloat(style.fontSize))
+        let font = NoteFonts.font(style.font, size: CGFloat(style.fontSize))
         let textColor: Color = Color.noteText(style.textColor, fill: style.fill)
         let fillColor: Color = Color(hex: style.fill) ?? Color.clear
         let strokeColor: Color = Color(hex: style.stroke) ?? Color.secondary
@@ -108,9 +108,16 @@ struct NoteView: View {
 
 enum NoteMarkup {
     /// `**굵게**`, `*기울임*`, `~~취소선~~` 을 마크다운 인라인 문법으로 해석.
+    /// `{#RRGGBB}…{/}` 은 그 부분 글자색.
     static func attributed(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        var out = AttributedString()
+        for run in InlineColor.runs(text) {
+            var part = (try? AttributedString(markdown: run.text, options: options)) ?? AttributedString(run.text)
+            if let hex = run.color, let color = Color(hex: hex) { part.foregroundColor = color }
+            out += part
+        }
+        return out
     }
 }
 
