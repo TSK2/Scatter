@@ -19,6 +19,7 @@ interface Board {
   notes: Note[];
   links: Link[];
   regions: Region[];
+  assets?: Record<string, ImageAsset>;    // 이미지 노트용 그림 (비어 있으면 생략)
 }
 
 interface Note {
@@ -28,13 +29,17 @@ interface Note {
   text: string;                            // 경량 마크업: **굵게** *기울임* ~~취소~~
   style?: string;                          // styles 키
   overrides?: Partial<NoteStyle>;          // 개별 지정
+  image?: string;                          // assets 키 (이미지 노트는 text 가 비어도 남는다)
 }
 
 interface Link {
   id: string;
   from: string; to: string;                // Note.id
-  kind: "dotted" | "solid";
+  kind: "dotted" | "dashed" | "solid";
   arrow: "none" | "forward" | "backward" | "both";
+  color?: string;                          // 없으면 시스템 기본 회색
+  width?: number;                          // 기본 1.5
+  curved?: boolean;                        // 기본 false (곡선은 2차 베지어, 조절점 = 중점 + 수직 0.2)
   label?: string;                          // P2
 }
 
@@ -47,8 +52,16 @@ interface Region {
 
 interface NoteStyle {
   fill: string; stroke: string; textColor: string;
-  border: "none" | "square" | "rounded" | "cloud";
+  border: "none" | "square" | "rounded" | "ellipse" | "cloud" | "sticky" | "dashed";
   fontSize: number;
+  align?: "leading" | "center" | "trailing";   // 기본 leading
+  borderWidth?: number;                         // 기본 1
+}
+
+interface ImageAsset {
+  type: "jpeg" | "png";                    // 투명 부분이 있으면 png
+  width: number; height: number;           // 픽셀
+  data: string;                            // base64 (긴 변 2048px 이하로 줄여 저장)
 }
 ```
 
@@ -82,3 +95,9 @@ interface NoteStyle {
 
 - 임시 파일에 쓴 뒤 rename (원자적 저장, 네이티브)
 - 저장 직전 버전을 `.scatter.bak` 으로 1개 유지
+
+## 하위 호환
+
+새 항목(`align`, `borderWidth`, 연결선 `color`·`width`·`curved`, `image`, `assets`)은 모두 선택 항목이다.
+예전 파일은 그대로 열리고, 쓰지 않은 항목은 저장할 때도 생략된다.
+없는 그림을 가리키는 `image` 와 아무 노트도 쓰지 않는 `assets` 항목은 무결성 검사에서 정리된다.
