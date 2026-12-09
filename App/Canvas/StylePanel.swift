@@ -66,7 +66,10 @@ struct StylePanel: View {
                         }
                         .font(.caption)
                         .scaleEffect(quick.style.fontSize > 18 ? 0.8 : 1)
-                        .frame(height: 44)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        // 글자만 있는 스타일(기본·제목)도 누르는 버튼으로 보이게 카드 바탕
+                        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(quick.title)
