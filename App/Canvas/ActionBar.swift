@@ -5,6 +5,7 @@ import SwiftUI
 /// 키보드·단축키를 모르는 사용자도 터치만으로 주요 동작을 할 수 있게 한다. (docs/06-ui-ux.md)
 struct ActionBar: View {
     @Binding var selectMode: Bool
+    @Binding var connectMode: Bool
     var onNewNote: () -> Void
     var onUndo: () -> Void
     var onRedo: () -> Void
@@ -15,6 +16,7 @@ struct ActionBar: View {
 
             Button {
                 selectMode.toggle()
+                if selectMode { connectMode = false }
             } label: {
                 Image(systemName: "rectangle.dashed")
                     .frame(width: 44, height: 44)
@@ -23,6 +25,18 @@ struct ActionBar: View {
             .accessibilityLabel("선택 모드")
             .accessibilityValue(selectMode ? Text("켜짐") : Text("꺼짐"))
             .accessibilityIdentifier("bar.selectMode")
+
+            Button {
+                connectMode.toggle()
+                if connectMode { selectMode = false }
+            } label: {
+                Image(systemName: "scribble")
+                    .frame(width: 44, height: 44)
+                    .background(connectMode ? Color.accentColor.opacity(0.2) : .clear, in: Circle())
+            }
+            .accessibilityLabel("연결 그리기")
+            .accessibilityValue(connectMode ? Text("켜짐") : Text("꺼짐"))
+            .accessibilityIdentifier("bar.connectMode")
 
             Divider().frame(height: 24)
 
