@@ -78,7 +78,7 @@ private struct BoardSnapshot: View {
             }
             LinkLayer(links: board.links, screenRects: rects, zoom: 1)
             ForEach(board.notes) { note in
-                NoteView(note: note, style: board.resolvedStyle(for: note))
+                NoteView(note: note, style: board.resolvedStyle(for: note), asset: note.image.flatMap { board.assets[$0] })
                     .offset(x: origin.x + note.x, y: origin.y + note.y)
             }
         }
