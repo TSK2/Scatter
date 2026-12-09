@@ -129,11 +129,11 @@ struct BoardCommands: Commands {
             .disabled(count < 2)
             Button("가로로 균등 분배") { actions?.distribute(.horizontal) }.disabled(count < 3)
             Button("세로로 균등 분배") { actions?.distribute(.vertical) }.disabled(count < 3)
-            Button("쌓기") { actions?.stack() }
+            Button("세로로 붙여 쌓기") { actions?.stack() }
                 .keyboardShortcut("k", modifiers: [.command, .option])
                 .disabled(count < 2)
             Divider()
-            Button("배경 영역 만들기") { actions?.makeRegion() }
+            Button("영역으로 묶기") { actions?.makeRegion() }
                 .keyboardShortcut("b", modifiers: [.command, .option])
                 .disabled(count < 1)
             if actions?.gridOn == true {
@@ -164,9 +164,9 @@ struct BoardCommands: Commands {
                 .disabled(actions?.hasNotes != true)
             Button("PDF로 내보내기…") { actions?.exportPDF() }
                 .disabled(actions?.hasNotes != true)
-            Button("Markdown 개요로 내보내기…") { actions?.exportMarkdown() }
+            Button("목차로 내보내기 (Markdown)…") { actions?.exportMarkdown() }
                 .disabled(actions?.hasNotes != true)
-            Button("OPML 개요로 내보내기…") { actions?.exportOPML() }
+            Button("목차로 내보내기 (OPML)…") { actions?.exportOPML() }
                 .disabled(actions?.hasNotes != true)
         }
     }

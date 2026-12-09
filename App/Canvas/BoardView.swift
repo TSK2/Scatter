@@ -18,6 +18,10 @@ struct BoardView: View {
     static let space = "board"
 
     @Binding var document: ScatterDocument
+    /// 파일 이름 (확장자 빼고). 화면 제목·내보내기 이름에 쓴다
+    var fileName: String?
+    /// 연결을 몇 번 만들어 봤는지: 처음 몇 번만 "끌어서 잇기"·"선을 누르면…" 안내를 보여 준다
+    @AppStorage("scatter.linksMade") var linksMade = 0
     @Environment(\.undoManager) var undoManager
 
     @State var camera = Camera()
@@ -122,6 +126,9 @@ struct BoardView: View {
 
     var board: Board { document.board }
 
+    /// 화면 제목·내보내기 제목: 파일 이름이 있으면 파일 이름 (보드 안 제목은 새 문서에서 "제목 없음"이라 헷갈림)
+    var documentTitle: String { fileName ?? board.meta.title }
+
     /// 화면에 그릴 노트: 문서의 노트 + 조절 중인 너비 + 새로 만드는 중인 노트
     var displayNotes: [Note] {
         var notes = board.notes
@@ -165,6 +172,7 @@ struct BoardView: View {
                 camera.pan.height += (viewSize.height - new.height) / 2
             }
             viewSize = new
+            keepSelectionVisible()
         }
         .clipped()
         // 주의: toolbar 는 inspector 뒤에 붙여야 보드 화면 툴바로 남는다 (앞에 붙이면 툴바가 사라짐)
@@ -199,13 +207,14 @@ struct BoardView: View {
         .sheet(item: $outlinePreview) { format in
             OutlinePreview(
                 board: board,
+                title: documentTitle,
                 format: format,
-                onSave: { chosen in
+                onSave: { chosen, options in
                     outlinePreview = nil
                     // 시트가 닫힌 뒤에 저장 창을 띄운다 (겹치면 저장 창이 안 뜸)
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(450))
-                        chosen == .markdown ? exportMarkdown() : exportOPML()
+                        chosen == .markdown ? exportMarkdown(options) : exportOPML(options)
                     }
                 },
                 onClose: { outlinePreview = nil }
@@ -213,7 +222,7 @@ struct BoardView: View {
         }
         .searchable(text: $searchText, prompt: Text("노트 검색"))
         .onSubmit(of: .search) { selectSearchMatches() }
-        .navigationTitle(board.meta.title)
+        .navigationTitle(documentTitle)
         .focusedSceneValue(\.boardActions, boardActions)
         .dropDestination(for: DroppedImage.self) { items, location in
             for (i, item) in items.enumerated() {
@@ -254,7 +263,7 @@ struct BoardView: View {
             isPresented: $isExporting,
             document: exportFile,
             contentType: exportFile?.contentType ?? .png,
-            defaultFilename: board.meta.title
+            defaultFilename: documentTitle
         ) { _ in exportFile = nil }
     }
 
@@ -352,7 +361,8 @@ struct BoardView: View {
                         onNewNote: { createNote(atScreen: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2)) },
                         onUndo: { endEditing(); undoManager?.undo() },
                         onRedo: { endEditing(); undoManager?.redo() },
-                        onGroup: selection.isEmpty ? nil : { makeRegionFromSelection() }
+                        onGroup: { makeRegionFromSelection() },
+                        canGroup: !selection.isEmpty
                     )
                     .transition(.opacity)
                 }
@@ -364,11 +374,12 @@ struct BoardView: View {
             if let link = selectedLinkValue { linkBar(link).padding(.bottom, 16) }
         }
         #endif
-        .overlay(alignment: .top) {
+        .overlay(alignment: .bottom) {
+            // 알림은 아래쪽(동작 바 위)에: 위쪽에 띄우면 제목 노트와 선을 가렸다
             if let toast {
                 ToastView(text: toast.text, systemImage: toast.systemImage)
-                    .padding(.top, 10)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .padding(.bottom, 92)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                     .task(id: toast.id) {
                         try? await Task.sleep(for: .seconds(1.4))
                         withAnimation { self.toast = nil }
@@ -421,7 +432,8 @@ struct BoardView: View {
                 style: style,
                 asset: note.image.flatMap { board.assets[$0] },
                 isSelected: selection.contains(note.id),
-                isDropTarget: isDropTarget
+                isDropTarget: isDropTarget,
+                plainHint: true
             )
             .background {
                 if !searchText.isEmpty, searchMatches.contains(note.id) {
@@ -467,7 +479,7 @@ struct BoardView: View {
                 .accessibilityLabel("연결 핸들")
 
             // 처음 쓰는 사람을 위해: 연결이 하나도 없을 때만 고리 아래에 설명을 붙인다
-            if board.links.isEmpty, linkDrag == nil {
+            if linksMade < 3, linkDrag == nil {
                 Text("끌어서 잇기")
                     .font(.caption2.weight(.medium))
                     .padding(.horizontal, 6)
@@ -600,8 +612,8 @@ struct BoardView: View {
                 Button("SVG 벡터") { exportSVG() }
                 Button("PDF 문서") { exportPDF() }
                 Divider()
-                Button("Markdown 개요…") { endEditing(); outlinePreview = .markdown }
-                Button("OPML 개요…") { endEditing(); outlinePreview = .opml }
+                Button("목차로 (Markdown)…") { endEditing(); outlinePreview = .markdown }
+                Button("목차로 (OPML)…") { endEditing(); outlinePreview = .opml }
             }
             .disabled(board.notes.isEmpty)
         }
@@ -619,7 +631,7 @@ struct BoardView: View {
                 .disabled(selection.isEmpty)
             Button("모두 선택", systemImage: "checkmark.circle") { selectAll() }
                 .disabled(board.notes.isEmpty)
-            Button("배경 영역으로 묶기", systemImage: "square.dashed.inset.filled") { makeRegionFromSelection() }
+            Button("영역으로 묶기", systemImage: "square.dashed.inset.filled") { makeRegionFromSelection() }
                 .disabled(selection.isEmpty)
             Divider()
             Menu("연결 모양") {
@@ -637,6 +649,8 @@ struct BoardView: View {
             }
             .disabled(selection.count < 2)
         }
+        // "…" 아이콘은 뜻을 몰라서(사용자 테스트) 글자로
+        .labelStyle(.titleOnly)
         .accessibilityIdentifier("menu.edit")
     }
 
@@ -657,11 +671,11 @@ struct BoardView: View {
                     .disabled(selection.count < 3)
                 Button("세로로 균등 분배", systemImage: "distribute.vertical.center") { distribute(.vertical) }
                     .disabled(selection.count < 3)
-                Button("쌓기", systemImage: "square.stack") { stackSelection() }
+                Button("세로로 붙여 쌓기", systemImage: "square.stack") { stackSelection() }
                     .disabled(selection.count < 2)
             }
             Section {
-                Button("배경 영역 만들기", systemImage: "rectangle.dashed.and.paperclip") { makeRegionFromSelection() }
+                Button("영역으로 묶기", systemImage: "square.dashed.inset.filled") { makeRegionFromSelection() }
                     .disabled(selection.isEmpty)
                 Toggle("격자에 맞추기", systemImage: "grid", isOn: Binding(get: { board.settings.gridSnap }, set: { _ in toggleGrid() }))
             }
@@ -697,8 +711,9 @@ struct BoardView: View {
             exportPNG: exportPNG,
             exportSVG: exportSVG,
             exportPDF: exportPDF,
-            exportMarkdown: exportMarkdown,
-            exportOPML: exportOPML
+            // 메뉴 막대에서도 목차 미리보기를 거친다
+            exportMarkdown: { endEditing(); outlinePreview = .markdown },
+            exportOPML: { endEditing(); outlinePreview = .opml }
         )
     }
 }
