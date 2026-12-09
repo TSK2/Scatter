@@ -249,6 +249,202 @@ final class BoardEditingUITests: XCTestCase {
         XCTAssertTrue(moved && duplicated, "⇧→ 이동: \(moved) (\(x0) → \(x1)), ⌘D 복제: \(duplicated)")
     }
 
+    // MARK: - M4: 스타일 · 정렬 · 배경 영역 · 검색 · 내보내기
+
+    @MainActor
+    private func makeNotes(_ app: XCUIApplication, _ items: [(String, CGVector)]) {
+        for (text, at) in items {
+            createNote(app, at: at)
+            editor(app).typeText(text)
+        }
+        tapEmpty(app)
+    }
+
+    @MainActor
+    private func selectAll(_ app: XCUIApplication) {
+        app.descendants(matching: .any)["menu.edit"].firstMatch.tap()
+        app.buttons["모두 선택"].tap()
+    }
+
+    @MainActor
+    private func frame(_ app: XCUIApplication, _ text: String) -> CGRect {
+        app.staticTexts[text].firstMatch.frame
+    }
+
+    @MainActor
+    func test왼쪽_정렬과_쌓기() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("left1", CGVector(dx: 0.15, dy: 0.2)), ("left2", CGVector(dx: 0.45, dy: 0.32))])
+        selectAll(app)
+
+        app.descendants(matching: .any)["menu.arrange"].firstMatch.tap()
+        app.buttons["왼쪽"].tap()
+        XCTAssertEqual(frame(app, "left1").minX, frame(app, "left2").minX, accuracy: 2, "왼쪽 정렬")
+
+        app.descendants(matching: .any)["menu.arrange"].firstMatch.tap()
+        app.buttons["쌓기"].tap()
+        let a = frame(app, "left1"), b = frame(app, "left2")
+        XCTAssertGreaterThan(b.minY, a.maxY - 2, "두 번째 노트가 첫 노트 바로 아래")
+        XCTAssertLessThan(b.minY - a.maxY, 40, "붙어서 쌓임")
+    }
+
+    @MainActor
+    func test배경_영역_만들고_끌면_노트도_같이_움직인다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("inside", CGVector(dx: 0.3, dy: 0.25))])
+        app.staticTexts["inside"].tap()
+
+        app.descendants(matching: .any)["menu.arrange"].firstMatch.tap()
+        app.buttons["배경 영역 만들기"].tap()
+        let region = app.descendants(matching: .any).matching(identifier: "region").firstMatch
+        XCTAssertTrue(region.waitForExistence(timeout: 2), "배경 영역이 생겨야 함")
+
+        let before = frame(app, "inside")
+        let corner = region.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.1))
+        corner.press(forDuration: 0.1, thenDragTo: corner.withOffset(CGVector(dx: 120, dy: 40)))
+        let after = frame(app, "inside")
+        XCTAssertGreaterThan(after.minX - before.minX, 60, "영역을 끌면 안의 노트도 이동 (\(before.minX) → \(after.minX))")
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    @MainActor
+    func test스타일_패널로_색과_모양_바꾸기() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("styled", CGVector(dx: 0.3, dy: 0.25))])
+        app.staticTexts["styled"].tap()
+
+        app.buttons["button.style"].tap()
+        let swatch = app.buttons["swatch.#FFF6D5"].firstMatch
+        XCTAssertTrue(swatch.waitForExistence(timeout: 2), "스타일 패널이 열려야 함")
+        swatch.tap()
+        app.descendants(matching: .any)["style.fontSize"].firstMatch.buttons.element(boundBy: 1).tap() // +
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertTrue(app.staticTexts["글자 크기 16"].waitForExistence(timeout: 2), "글자 크기 14 → 16")
+    }
+
+    @MainActor
+    func test검색으로_찾은_노트만_선택된다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("apple pie", CGVector(dx: 0.15, dy: 0.2)), ("banana", CGVector(dx: 0.5, dy: 0.3))])
+
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 3), "검색 칸이 있어야 함")
+        search.tap()
+        search.typeText("APPLE\n")
+        app.buttons["삭제"].firstMatch.tap()
+
+        XCTAssertFalse(app.staticTexts["apple pie"].waitForExistence(timeout: 1), "찾은 노트만 지워짐")
+        XCTAssertTrue(app.staticTexts["banana"].exists)
+    }
+
+    @MainActor
+    func test내보내기_메뉴에_새_형식이_있다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("export", CGVector(dx: 0.3, dy: 0.25))])
+        app.buttons["내보내기"].firstMatch.tap()
+        for name in ["PNG 이미지", "SVG 벡터", "PDF 문서", "Markdown 개요", "OPML 개요"] {
+            XCTAssertTrue(app.buttons[name].waitForExistence(timeout: 2), "\(name) 메뉴")
+        }
+        app.buttons["Markdown 개요"].tap()
+        // 저장 창이 뜨면 취소
+        let cancel = app.buttons["취소"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "저장 창이 떠야 함")
+        cancel.tap()
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    // MARK: - 테스트 문서 정리
+
+    /// 문서를 닫고, 문서 선택 화면에서 `title` 문서를 지운 뒤 사라졌는지 확인한다.
+    @MainActor
+    static func deleteDocument(named title: String, app: XCUIApplication) {
+        guard !title.isEmpty else { return }
+        if app.state != .runningForeground { app.launch() }
+        let cell = app.cells["\(title).scatter, scatter"].firstMatch
+        // 검색 칸이 켜져 있으면 뒤로 가기 전에 닫아야 한다 (첫 번째 뒤로 가기는 검색만 닫음)
+        for _ in 0..<4 where !cell.waitForExistence(timeout: 1) {
+            // 열린 팝오버(스타일 패널 등)는 바깥을 눌러 닫는다
+            let popover = app.otherElements["PopoverDismissRegion"].firstMatch
+            if popover.exists { popover.tap(); continue }
+            let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["취소", "Cancel"])).firstMatch
+            if cancel.exists { cancel.tap(); continue }
+            let back = app.buttons["BackButton"].firstMatch
+            if back.exists { back.tap() }
+        }
+        // 그래도 못 닫으면 (예: 검색 칸이 키보드를 잡고 있음) 앱을 다시 켜서 문서 선택 화면으로
+        if !cell.waitForExistence(timeout: 2) {
+            app.terminate()
+            app.launch()
+            for _ in 0..<2 where !cell.waitForExistence(timeout: 2) {
+                let back = app.buttons["BackButton"].firstMatch
+                if back.exists { back.tap() }
+            }
+        }
+        guard cell.waitForExistence(timeout: 5) else {
+            XCTFail("정리할 문서 \(title) 를 문서 선택 화면에서 찾지 못함")
+            return
+        }
+        cell.press(forDuration: 1.2)
+        let delete = app.buttons.matching(NSPredicate(format: "label IN %@", ["삭제", "Delete"])).firstMatch
+        guard delete.waitForExistence(timeout: 3) else {
+            XCTFail("문서 \(title) 의 삭제 메뉴를 찾지 못함:\n\(app.debugDescription)")
+            return
+        }
+        delete.tap()
+        XCTAssertTrue(cell.waitForNonExistence(timeout: 5), "문서 \(title) 가 지워져야 함")
+    }
+
+    /// 한 번만 쓰는 정리: 문서 선택 화면에서 위치마다 "무제…" 문서를 모두 지운다.
+    /// (현재 위치 → iCloud Drive › Scatter → 나의 iPad › Scatter → 나의 iPad)
+    /// 실행: TEST_RUNNER_SCATTER_CLEANUP=1 xcodebuild test … -only-testing:…/test정리_무제_문서_모두_삭제
+    @MainActor
+    func test정리_무제_문서_모두_삭제() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SCATTER_CLEANUP"] == "1", "정리할 때만 실행")
+        let app = XCUIApplication()
+        app.launch()
+        let back = app.buttons["BackButton"].firstMatch
+        if back.waitForExistence(timeout: 3), !app.buttons["문서 생성"].exists { back.tap() }
+
+        func cleanHere(_ place: String) {
+            let untitled = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH '무제' AND identifier ENDSWITH '.scatter, scatter'"))
+            _ = untitled.firstMatch.waitForExistence(timeout: 4)
+            let before = untitled.count
+            guard before > 0 else {
+                print("SCATTER-CLEANUP \(place): 0")
+                return
+            }
+            app.buttons["선택"].firstMatch.tap()
+            for cell in untitled.allElementsBoundByIndex { cell.tap() }
+            app.buttons.matching(NSPredicate(format: "label IN %@", ["삭제", "Delete"])).firstMatch.tap()
+            sleep(2)
+            let after = untitled.count
+            print("SCATTER-CLEANUP \(place): \(before) → \(after)")
+            XCTAssertEqual(after, 0, "\(place) 무제 문서가 남음")
+            let done = app.buttons.matching(NSPredicate(format: "label IN %@", ["완료", "Done"])).firstMatch
+            if done.exists { done.tap() }
+        }
+
+        func open(_ sidebarItem: String, folder: String?) -> Bool {
+            let item = app.cells["DOC.sidebar.item.\(sidebarItem)"].firstMatch
+            guard item.waitForExistence(timeout: 3) else { return false }
+            item.tap()
+            sleep(2)
+            guard let folder else { return true }
+            let cell = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@", folder + ",")).firstMatch
+            guard cell.waitForExistence(timeout: 4) else { return false }
+            cell.tap()
+            sleep(2)
+            return true
+        }
+
+        cleanHere("현재 위치")
+        if open("iCloud Drive", folder: "Scatter") { cleanHere("iCloud Drive › Scatter") }
+        else { print("SCATTER-CLEANUP iCloud Drive › Scatter: 폴더 없음") }
+        if open("나의 iPad", folder: "Scatter") { cleanHere("나의 iPad › Scatter") }
+        else { print("SCATTER-CLEANUP 나의 iPad › Scatter: 폴더 없음") }
+        if open("나의 iPad", folder: nil) { cleanHere("나의 iPad") }
+    }
+
     // MARK: - 도우미
 
     @MainActor
@@ -273,6 +469,12 @@ final class BoardEditingUITests: XCTestCase {
         // 보드 화면(툴바의 새 노트 버튼)이 뜰 때까지 대기
         XCTAssertTrue(board.waitForExistence(timeout: 5), "보드 화면이 열려야 함:\n\(app.debugDescription)")
         sleep(1) // 문서 화면 전환 애니메이션
+
+        // 테스트가 끝나면 이 테스트가 만든 문서를 문서 선택 화면에서 지운다 (최근 삭제된 항목으로 이동)
+        let title = app.navigationBars.firstMatch.identifier
+        addTeardownBlock { @MainActor in
+            Self.deleteDocument(named: title, app: app)
+        }
         return app
     }
 
