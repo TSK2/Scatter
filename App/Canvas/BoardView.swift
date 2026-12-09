@@ -56,6 +56,7 @@ struct BoardView: View {
     @State var regionResize: RegionResize?
     @State var searchText = ""
     @State var showStylePanel = false
+    @State var outlinePreview: OutlinePreview.Format?
     /// 탭해서 고른 연결선 하나 (노트·영역 선택과 동시에 쓰지 않는다)
     @State var selectedLink: String?
     /// 잠깐 뜨는 알림 (연결됨 · 연결 끊김)
@@ -195,6 +196,21 @@ struct BoardView: View {
             .inspectorColumnWidth(min: 300, ideal: 340, max: 420)
         }
         .toolbar { toolbarContent }
+        .sheet(item: $outlinePreview) { format in
+            OutlinePreview(
+                board: board,
+                format: format,
+                onSave: { chosen in
+                    outlinePreview = nil
+                    // 시트가 닫힌 뒤에 저장 창을 띄운다 (겹치면 저장 창이 안 뜸)
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(450))
+                        chosen == .markdown ? exportMarkdown() : exportOPML()
+                    }
+                },
+                onClose: { outlinePreview = nil }
+            )
+        }
         .searchable(text: $searchText, prompt: Text("노트 검색"))
         .onSubmit(of: .search) { selectSearchMatches() }
         .navigationTitle(board.meta.title)
@@ -333,7 +349,8 @@ struct BoardView: View {
                 connectMode: $connectMode,
                 onNewNote: { createNote(atScreen: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2)) },
                 onUndo: { endEditing(); undoManager?.undo() },
-                onRedo: { endEditing(); undoManager?.redo() }
+                onRedo: { endEditing(); undoManager?.redo() },
+                onGroup: selection.isEmpty || editingID != nil ? nil : { makeRegionFromSelection() }
                 )
             }
             .padding(.bottom, 16)
@@ -579,8 +596,8 @@ struct BoardView: View {
                 Button("SVG 벡터") { exportSVG() }
                 Button("PDF 문서") { exportPDF() }
                 Divider()
-                Button("Markdown 개요") { exportMarkdown() }
-                Button("OPML 개요") { exportOPML() }
+                Button("Markdown 개요…") { endEditing(); outlinePreview = .markdown }
+                Button("OPML 개요…") { endEditing(); outlinePreview = .opml }
             }
             .disabled(board.notes.isEmpty)
         }
@@ -598,6 +615,8 @@ struct BoardView: View {
                 .disabled(selection.isEmpty)
             Button("모두 선택", systemImage: "checkmark.circle") { selectAll() }
                 .disabled(board.notes.isEmpty)
+            Button("배경 영역으로 묶기", systemImage: "square.dashed.inset.filled") { makeRegionFromSelection() }
+                .disabled(selection.isEmpty)
             Divider()
             Menu("연결 모양") {
                 Button("점선") { setLinkStyle(kind: .dotted) }
