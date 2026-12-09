@@ -25,7 +25,7 @@ struct NoteChrome<Content: View>: View {
 
     var body: some View {
         let font = Font.system(size: CGFloat(style.fontSize))
-        let textColor: Color = Color(hex: style.textColor) ?? Color.primary
+        let textColor: Color = Color.noteText(style.textColor, fill: style.fill)
         let fillColor: Color = Color(hex: style.fill) ?? Color.clear
         let strokeColor: Color = Color(hex: style.stroke) ?? Color.secondary
         let shape = NoteShape(border: style.border)

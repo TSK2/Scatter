@@ -313,6 +313,7 @@ struct BoardView: View {
                     text: editorBinding(for: note.id),
                     fontSize: CGFloat(style.fontSize),
                     textColorHex: style.textColor,
+                    fillHex: style.fill,
                     onCommit: endEditing
                 )
             }

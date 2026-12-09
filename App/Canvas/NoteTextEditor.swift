@@ -11,6 +11,7 @@ struct NoteTextEditor {
     @Binding var text: String
     var fontSize: CGFloat
     var textColorHex: String
+    var fillHex: String = ""
     var onCommit: () -> Void
 }
 
@@ -29,7 +30,7 @@ extension NoteTextEditor: UIViewRepresentable {
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0
         view.font = .systemFont(ofSize: fontSize)
-        view.textColor = UIColor(Color(hex: textColorHex) ?? .primary)
+        view.textColor = UIColor(Color.noteText(textColorHex, fill: fillHex))
         view.text = text
         view.accessibilityIdentifier = "note.editor"
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -124,7 +125,7 @@ extension NoteTextEditor: NSViewRepresentable {
         view.isVerticallyResizable = true
         view.isHorizontallyResizable = false
         view.font = .systemFont(ofSize: fontSize)
-        view.textColor = NSColor(Color(hex: textColorHex) ?? .primary)
+        view.textColor = NSColor(Color.noteText(textColorHex, fill: fillHex))
         view.string = text
         view.setAccessibilityIdentifier("note.editor")
         EditorBridge.shared.wrapSelection = { [weak view] marker in
