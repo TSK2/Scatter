@@ -2,7 +2,7 @@
 import SwiftUI
 
 /// iPad·iPhone 화면 아래에 떠 있는 동작 바.
-/// 키보드·단축키를 모르는 사용자도 터치만으로 주요 동작을 할 수 있게 한다. (docs/06-ui-ux.md)
+/// 키보드·단축키를 모르는 사용자도 터치만으로 주요 동작을 할 수 있게 한다.
 struct ActionBar: View {
     @Binding var selectMode: Bool
     @Binding var connectMode: Bool

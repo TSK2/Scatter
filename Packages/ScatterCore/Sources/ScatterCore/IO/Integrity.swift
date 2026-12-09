@@ -14,7 +14,7 @@ public struct IntegrityReport: Equatable, Sendable {
 }
 
 extension Board {
-    /// 깨진 데이터를 정리한다. ([05-data-model](../../../../../docs/05-data-model.md) 4절)
+    /// 깨진 데이터를 정리한다. (docs/file-format.md 4절)
     ///
     /// - 같은 ID의 노트가 여러 개면 처음 것만 남김
     /// - 없는 노트를 가리키는 링크 제거

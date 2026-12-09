@@ -1,4 +1,4 @@
-# 05. 데이터 모델 & 파일 포맷
+# .scatter 파일 형식
 
 ## 1. 원칙
 
@@ -71,12 +71,12 @@ interface ImageAsset {
 {
   "format": "scatter",
   "version": 1,
-  "meta": { "title": "졸업 프로젝트 아이디어", "createdAt": "2026-12-08T13:00:00Z", "updatedAt": "2026-12-08T13:10:00Z" },
+  "meta": { "title": "아이디어", "createdAt": "2026-12-08T13:00:00Z", "updatedAt": "2026-12-08T13:10:00Z" },
   "settings": { "gridSnap": false },
   "styles": { "title": { "fill": "#fff6d5", "stroke": "#d4a72c", "textColor": "#222", "border": "rounded", "fontSize": 18 } },
   "notes": [
-    { "id": "a1b2c3d4e5", "x": 0, "y": 0, "w": 160, "text": "**보안 대시보드**", "style": "title" },
-    { "id": "f6g7h8i9j0", "x": 240, "y": 60, "w": 140, "text": "멀티 클라우드 로그 수집" }
+    { "id": "a1b2c3d4e5", "x": 0, "y": 0, "w": 160, "text": "**앱 기획**", "style": "title" },
+    { "id": "f6g7h8i9j0", "x": 240, "y": 60, "w": 140, "text": "화면 스케치" }
   ],
   "links": [
     { "id": "l1", "from": "a1b2c3d4e5", "to": "f6g7h8i9j0", "kind": "dotted", "arrow": "forward" }
