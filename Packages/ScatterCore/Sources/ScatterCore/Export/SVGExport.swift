@@ -39,9 +39,18 @@ public enum SVGExport {
         for link in board.links {
             guard let a = rects[link.from], let b = rects[link.to],
                   let seg = LinkGeometry.segment(from: a, to: b) else { continue }
-            out += "<line x1=\"\(n(seg.start.x))\" y1=\"\(n(seg.start.y))\" x2=\"\(n(seg.end.x))\" y2=\"\(n(seg.end.y))\" "
-            out += "stroke=\"#8A8A8E\" stroke-width=\"1.5\" stroke-linecap=\"round\""
-            if link.kind == .dotted { out += " stroke-dasharray=\"0.1 4\"" }
+            if link.isCurved {
+                let c = LinkGeometry.curveControl(start: seg.start, end: seg.end)
+                out += "<path d=\"M\(n(seg.start.x)),\(n(seg.start.y)) Q\(n(c.x)),\(n(c.y)) \(n(seg.end.x)),\(n(seg.end.y))\" fill=\"none\" "
+            } else {
+                out += "<line x1=\"\(n(seg.start.x))\" y1=\"\(n(seg.start.y))\" x2=\"\(n(seg.end.x))\" y2=\"\(n(seg.end.y))\" "
+            }
+            out += "stroke=\"\(color(link.color ?? "", fallback: "#8A8A8E"))\" stroke-width=\"\(n(link.lineWidth))\" stroke-linecap=\"round\""
+            switch link.kind {
+            case .dotted: out += " stroke-dasharray=\"0.1 \(n(link.lineWidth * 2.7))\""
+            case .dashed: out += " stroke-dasharray=\"\(n(link.lineWidth * 4)) \(n(link.lineWidth * 3))\""
+            case .solid: break
+            }
             if link.arrow == .forward || link.arrow == .both { out += " marker-end=\"url(#arrow)\"" }
             if link.arrow == .backward || link.arrow == .both { out += " marker-start=\"url(#arrow)\"" }
             out += "/>\n"
@@ -51,14 +60,28 @@ public enum SVGExport {
             guard let r = rects[note.id] else { continue }
             let style = board.resolvedStyle(for: note)
             if style.border != .none || !isTransparent(style.fill) {
-                let rx = style.border == .rounded ? 8 : (style.border == .cloud ? r.h / 2 : 0)
-                out += "<rect x=\"\(n(r.x))\" y=\"\(n(r.y))\" width=\"\(n(r.w))\" height=\"\(n(r.h))\" rx=\"\(n(rx))\" "
-                out += "fill=\"\(color(style.fill, fallback: "none"))\""
-                if style.border != .none { out += " stroke=\"\(color(style.stroke, fallback: "#8A8A8E"))\"" }
-                out += "/>\n"
+                let fill = "fill=\"\(color(style.fill, fallback: "none"))\""
+                var stroke = style.border == .none || style.border == .sticky ? "" :
+                    " stroke=\"\(color(style.stroke, fallback: "#8A8A8E"))\" stroke-width=\"\(n(style.borderWidth))\""
+                if style.border == .dashed { stroke += " stroke-dasharray=\"6 4\"" }
+                if style.border == .ellipse || style.border == .cloud {
+                    out += "<ellipse cx=\"\(n(r.x + r.w / 2))\" cy=\"\(n(r.y + r.h / 2))\" rx=\"\(n(r.w / 2))\" ry=\"\(n(r.h / 2))\" \(fill)\(stroke)/>\n"
+                } else {
+                    let rx = style.border == .rounded ? 8.0 : 0
+                    out += "<rect x=\"\(n(r.x))\" y=\"\(n(r.y))\" width=\"\(n(r.w))\" height=\"\(n(r.h))\" rx=\"\(n(rx))\" \(fill)\(stroke)/>\n"
+                }
             }
-            out += "<foreignObject x=\"\(n(r.x))\" y=\"\(n(r.y))\" width=\"\(n(r.w))\" height=\"\(n(r.h))\">"
-            out += "<div xmlns=\"http://www.w3.org/1999/xhtml\" style=\"padding:6px;"
+            var textTop = r.y
+            if let key = note.image, let asset = board.assets[key] {
+                let ih = (r.w * asset.aspect).rounded()
+                out += "<image x=\"\(n(r.x))\" y=\"\(n(r.y))\" width=\"\(n(r.w))\" height=\"\(n(ih))\" "
+                out += "href=\"data:\(asset.mimeType);base64,\(asset.data.base64EncodedString())\"/>\n"
+                textTop += ih
+            }
+            guard !note.text.isEmpty else { continue }
+            let align = switch style.align { case .leading: "left"; case .center: "center"; case .trailing: "right" }
+            out += "<foreignObject x=\"\(n(r.x))\" y=\"\(n(textTop))\" width=\"\(n(r.w))\" height=\"\(n(max(r.y + r.h - textTop, 20)))\">"
+            out += "<div xmlns=\"http://www.w3.org/1999/xhtml\" style=\"padding:6px;text-align:\(align);"
             out += "font:\(n(style.fontSize))px -apple-system, 'Apple SD Gothic Neo', sans-serif;"
             out += "color:\(color(style.textColor, fallback: "#1F1F1F"));white-space:pre-wrap;word-wrap:break-word\">"
             out += markup(note.text)

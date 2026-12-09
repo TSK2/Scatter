@@ -66,8 +66,10 @@ public enum OutlineExport {
             for (child, p) in parent { children[p, default: []].append(child) }
 
             func build(_ id: String) -> OutlineNode {
-                OutlineNode(
-                    text: byID[id]!.text,
+                let note = byID[id]!
+                let text = note.image != nil && note.text.isEmpty ? "[이미지]" : note.text
+                return OutlineNode(
+                    text: text,
                     children: children[id, default: []].sorted(by: order).map(build)
                 )
             }
