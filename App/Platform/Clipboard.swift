@@ -28,6 +28,16 @@ enum Clipboard {
         #endif
     }
 
+    /// 일반 글자만 올린다 (개요 미리보기의 복사 등)
+    static func writeText(_ text: String) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #else
+        UIPasteboard.general.string = text
+        #endif
+    }
+
     /// 클립보드 내용: Scatter 노트 > 이미지 > 일반 텍스트 순서로 하나만.
     static func read() -> (clip: BoardClip?, image: Data?, text: String?) {
         #if os(macOS)
