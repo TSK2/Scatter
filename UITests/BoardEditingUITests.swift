@@ -170,26 +170,6 @@ final class BoardEditingUITests: XCTestCase {
     }
 
     @MainActor
-    func test연결_핸들로_다른_노트에_이어도_앱이_살아있다() throws {
-        let app = launchWithNewBoard()
-        createNote(app, at: CGVector(dx: 0.2, dy: 0.3))
-        editor(app).typeText("from")
-        createNote(app, at: CGVector(dx: 0.6, dy: 0.22))
-        editor(app).typeText("to")
-        tapEmpty(app)
-
-        app.staticTexts["from"].tap()
-        let handle = app.descendants(matching: .any)["handle.link"].firstMatch
-        XCTAssertTrue(handle.waitForExistence(timeout: 2), "선택하면 연결 핸들이 보여야 함")
-        handle.press(forDuration: 0.05, thenDragTo: app.staticTexts["to"])
-
-        XCTAssertEqual(app.state, .runningForeground)
-        XCTAssertTrue(app.staticTexts["from"].exists && app.staticTexts["to"].exists, "노트가 움직이지 않아야 함")
-    }
-
-    // MARK: - M3: iPad 터치 · 동작 바 · 키보드
-
-    @MainActor
     func test빈곳을_길게_누르면_새_노트가_생긴다() throws {
         let app = launchWithNewBoard()
         canvas(app).coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.25)).press(forDuration: 0.9)
@@ -351,6 +331,96 @@ final class BoardEditingUITests: XCTestCase {
         XCTAssertTrue(cancel.waitForExistence(timeout: 5), "저장 창이 떠야 함")
         cancel.tap()
         XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    // MARK: - 연결 (실제로 연결선이 생겼는지 DEBUG 라벨의 links= 로 확인)
+
+    @MainActor
+    private func debugInfo(_ app: XCUIApplication) -> String {
+        app.staticTexts["debug.undo"].firstMatch.label
+    }
+
+    @MainActor
+    private func waitFor(_ app: XCUIApplication, _ text: String, timeout: TimeInterval = 3) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if debugInfo(app).contains(text) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return false
+    }
+
+    @MainActor
+    func test노트를_다른_노트_위에_놓으면_연결된다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("dropA", CGVector(dx: 0.2, dy: 0.2)), ("dropB", CGVector(dx: 0.55, dy: 0.3))])
+        let before = frame(app, "dropA")
+        app.staticTexts["dropA"].press(forDuration: 0.2, thenDragTo: app.staticTexts["dropB"])
+        XCTAssertTrue(waitFor(app, "links=1"), "놓으면 연결돼야 함: \(debugInfo(app))")
+        XCTAssertEqual(frame(app, "dropA").minX, before.minX, accuracy: 2, "연결할 땐 노트가 제자리")
+    }
+
+    @MainActor
+    func test연결_핸들로_이으면_연결선이_생긴다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("from", CGVector(dx: 0.2, dy: 0.2)), ("to", CGVector(dx: 0.6, dy: 0.3))])
+        app.staticTexts["from"].tap()
+        let handle = app.descendants(matching: .any)["handle.link"].firstMatch
+        XCTAssertTrue(handle.waitForExistence(timeout: 2), "선택하면 연결 핸들이 보여야 함")
+        handle.press(forDuration: 0.1, thenDragTo: app.staticTexts["to"])
+        XCTAssertTrue(waitFor(app, "links=1"), "핸들로 이으면 연결돼야 함: \(debugInfo(app))")
+    }
+
+    @MainActor
+    func test연결_그리기_모드로_노트끼리_선을_그으면_연결된다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("lineA", CGVector(dx: 0.2, dy: 0.2)), ("lineB", CGVector(dx: 0.6, dy: 0.3))])
+        app.buttons["bar.connectMode"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["hint.connectMode"].waitForExistence(timeout: 2), "안내가 보여야 함")
+
+        let before = frame(app, "lineA")
+        app.staticTexts["lineA"].press(forDuration: 0.05, thenDragTo: app.staticTexts["lineB"])
+        XCTAssertTrue(waitFor(app, "links=1"), "선을 그으면 연결: \(debugInfo(app))")
+        XCTAssertEqual(frame(app, "lineA").minX, before.minX, accuracy: 2, "연결 모드에선 노트가 움직이지 않음")
+
+        // 같은 두 노트에 다시 그으면 연결이 끊긴다
+        app.staticTexts["lineA"].press(forDuration: 0.05, thenDragTo: app.staticTexts["lineB"])
+        XCTAssertTrue(waitFor(app, "links=0"), "다시 그으면 해제: \(debugInfo(app))")
+    }
+
+    @MainActor
+    func test연결_그리기로_빈곳에_그으면_연결된_새_노트가_생긴다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("parent", CGVector(dx: 0.2, dy: 0.2))])
+        app.buttons["bar.connectMode"].tap()
+
+        let empty = canvas(app).coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.32))
+        app.staticTexts["parent"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: empty)
+        XCTAssertTrue(editor(app).waitForExistence(timeout: 3), "빈 곳에서 손을 떼면 새 노트 입력이 시작돼야 함")
+        editor(app).typeText("child")
+        tapEmpty(app)
+
+        XCTAssertTrue(app.staticTexts["child"].waitForExistence(timeout: 2))
+        XCTAssertTrue(waitFor(app, "links=1"), "새 노트가 연결돼야 함: \(debugInfo(app))")
+        XCTAssertTrue(waitFor(app, "notes=2"))
+
+        // 한 번의 실행 취소로 새 노트와 연결이 함께 사라진다
+        app.buttons["bar.undo"].tap()
+        XCTAssertTrue(waitFor(app, "links=0") && waitFor(app, "notes=1"), "실행 취소 1번: \(debugInfo(app))")
+    }
+
+    @MainActor
+    func test연결_그리기로_빈곳에_긋고_아무것도_안_쓰면_아무것도_안_남는다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("alone", CGVector(dx: 0.2, dy: 0.2))])
+        app.buttons["bar.connectMode"].tap()
+        let empty = canvas(app).coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.32))
+        app.staticTexts["alone"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: empty)
+        XCTAssertTrue(editor(app).waitForExistence(timeout: 3))
+        tapEmpty(app)
+        XCTAssertTrue(waitFor(app, "links=0") && waitFor(app, "notes=1"), "빈 노트·연결 남지 않음: \(debugInfo(app))")
     }
 
     // MARK: - 테스트 문서 정리
