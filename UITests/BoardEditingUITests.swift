@@ -423,6 +423,95 @@ final class BoardEditingUITests: XCTestCase {
         XCTAssertTrue(waitFor(app, "links=0") && waitFor(app, "notes=1"), "빈 노트·연결 남지 않음: \(debugInfo(app))")
     }
 
+    // MARK: - 이미지 · 모양 · 빠른 스타일 · 선 스타일
+
+    /// 스타일 패널 안에서 요소가 보일 때까지 위로 밀어 올린다
+    @MainActor
+    private func scrollPanel(_ app: XCUIApplication, to element: XCUIElement) {
+        let panel = app.descendants(matching: .any)["panel.style"].firstMatch
+        for _ in 0..<8 where !(element.exists && element.isHittable) {
+            panel.swipeUp()
+        }
+    }
+
+    @MainActor
+    func test붙여넣기로_이미지_노트가_생기고_빈곳을_눌러도_남는다() throws {
+        // 앱이 시작할 때 클립보드에 빨간 사각형 그림을 올려 두게 한다 (DEBUG 전용)
+        let app = launchWithNewBoard(environment: ["SCATTER_TEST_PASTE_IMAGE": "1"])
+        app.descendants(matching: .any)["menu.image"].firstMatch.tap()
+        app.buttons["붙여넣기"].firstMatch.tap()
+
+        XCTAssertTrue(waitFor(app, "images=1", timeout: 5), "이미지 자산이 생겨야 함: \(debugInfo(app))")
+        XCTAssertTrue(waitFor(app, "notes=1"))
+        tapEmpty(app)
+        XCTAssertTrue(waitFor(app, "notes=1"), "글자 없는 이미지 노트도 남아야 함: \(debugInfo(app))")
+
+        app.buttons["bar.undo"].tap()
+        XCTAssertTrue(waitFor(app, "notes=0"), "실행 취소로 이미지 노트가 사라짐: \(debugInfo(app))")
+    }
+
+    @MainActor
+    func test모양_고르기로_구름과_메모지로_바꾼다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("shape", CGVector(dx: 0.3, dy: 0.25))])
+        app.staticTexts["shape"].tap()
+        app.buttons["button.style"].tap()
+
+        let cloud = app.buttons["shape.cloud"].firstMatch
+        XCTAssertTrue(cloud.waitForExistence(timeout: 2), "모양 고르기 칸이 있어야 함")
+        scrollPanel(app, to: cloud)
+        cloud.tap()
+        XCTAssertTrue(waitFor(app, "border=cloud"), "구름 모양: \(debugInfo(app))")
+        app.buttons["shape.sticky"].firstMatch.tap()
+        XCTAssertTrue(waitFor(app, "border=sticky"), "메모지 모양: \(debugInfo(app))")
+        app.buttons["shape.ellipse"].firstMatch.tap()
+        XCTAssertTrue(waitFor(app, "border=ellipse"), "타원: \(debugInfo(app))")
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    @MainActor
+    func test빠른_스타일_제목을_누르면_글자가_커진다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("quick", CGVector(dx: 0.3, dy: 0.25))])
+        app.staticTexts["quick"].tap()
+        app.buttons["button.style"].tap()
+
+        let title = app.buttons["quick.title"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 2), "빠른 스타일이 있어야 함")
+        title.tap()
+        XCTAssertTrue(waitFor(app, "size=22"), "제목 스타일은 22pt: \(debugInfo(app))")
+        app.buttons["quick.memo"].firstMatch.tap()
+        XCTAssertTrue(waitFor(app, "border=sticky"), "메모 스타일은 메모지 모양: \(debugInfo(app))")
+    }
+
+    @MainActor
+    func test연결선을_파선_곡선_굵게로_바꾼다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("lsA", CGVector(dx: 0.2, dy: 0.2)), ("lsB", CGVector(dx: 0.6, dy: 0.3))])
+        app.staticTexts["lsA"].press(forDuration: 0.2, thenDragTo: app.staticTexts["lsB"])
+        XCTAssertTrue(waitFor(app, "links=1"), "먼저 연결: \(debugInfo(app))")
+        XCTAssertTrue(waitFor(app, "line=dotted,straight,1.5"))
+
+        selectAll(app)
+        app.buttons["button.style"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["panel.style"].waitForExistence(timeout: 2))
+        let kind = app.descendants(matching: .any)["line.kind"].firstMatch
+        scrollPanel(app, to: kind)
+        XCTAssertTrue(kind.exists, "두 노트를 고르면 연결선 설정이 보여야 함")
+        kind.buttons["파선"].tap()
+        XCTAssertTrue(waitFor(app, "line=dashed"), "파선: \(debugInfo(app))")
+
+        let width = app.descendants(matching: .any)["line.width"].firstMatch
+        scrollPanel(app, to: width)
+        width.buttons["굵게"].tap()
+        XCTAssertTrue(waitFor(app, ",3.0"), "굵게: \(debugInfo(app))")
+
+        let curved = app.switches["line.curved"].firstMatch
+        scrollPanel(app, to: curved)
+        curved.switches.firstMatch.exists ? curved.switches.firstMatch.tap() : curved.tap()
+        XCTAssertTrue(waitFor(app, "line=dashed,curved,3.0"), "곡선: \(debugInfo(app))")
+    }
+
     // MARK: - 테스트 문서 정리
 
     /// 문서를 닫고, 문서 선택 화면에서 `title` 문서를 지운 뒤 사라졌는지 확인한다.
@@ -518,8 +607,9 @@ final class BoardEditingUITests: XCTestCase {
     // MARK: - 도우미
 
     @MainActor
-    private func launchWithNewBoard() -> XCUIApplication {
+    private func launchWithNewBoard(environment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchEnvironment.merge(environment) { $1 }
         app.launch()
 
         // DocumentGroup 의 문서 선택 화면에서 새 문서 만들기 (시스템 언어에 따라 이름이 다름)
