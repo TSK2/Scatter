@@ -16,7 +16,11 @@ struct StylePanel: View {
     enum Target {
         case notes(current: NoteStyle, presetName: String?, links: LinkSummary?)
         case region(Region)
+        /// 아무것도 고르지 않았을 때: 보드 꾸미기 (배경색·무늬)
+        case board(Board.Settings)
     }
+
+    static let boardColors = ["", "#FFFDF5", "#FFF8E1", "#E3F2FD", "#E8F5E9", "#F3E5F5", "#ECEFF1", "#1E2A3A", "#111111"]
 
     static let fills = ["", "#FFF6D5", "#FFE4E1", "#E3F2FD", "#E8F5E9", "#F3E5F5", "#FFF3E0", "#ECEFF1", "#FFFFFF"]
     static let textColors = ["", "#C62828", "#1565C0", "#2E7D32", "#6A1B9A", "#EF6C00"]
@@ -34,8 +38,11 @@ struct StylePanel: View {
     var onRegionColor: (String) -> Void
     var onRegionTitle: (String) -> Void
     var onDeleteRegion: () -> Void
+    var onBackground: (String?) -> Void = { _ in }
+    var onPattern: (Board.Settings.Pattern) -> Void = { _ in }
 
     @State private var presetName = ""
+    @State private var showFonts = false
     @State private var regionTitle = ""
 
     var body: some View {
@@ -46,6 +53,8 @@ struct StylePanel: View {
                 if let links { linkSections(links) }
             case let .region(region):
                 regionSections(region)
+            case let .board(settings):
+                boardSections(settings)
             }
         }
         .formStyle(.grouped)
@@ -123,6 +132,31 @@ struct StylePanel: View {
         }
 
         Section("글자") {
+            Menu {
+                Picker("글꼴", selection: Binding(get: { current.font }, set: { onOverride(NoteStyleOverride(font: $0)) })) {
+                    ForEach(NoteFont.designs, id: \.self) { name in
+                        Text(NoteFonts.title(name)).font(NoteFonts.font(name, size: 15)).tag(name)
+                    }
+                    Divider()
+                    ForEach(NoteFonts.suggestions, id: \.name) { s in
+                        Text(s.title).font(.custom(s.name, size: 15)).tag(s.name)
+                    }
+                }
+                Divider()
+                Button("다른 글꼴…", systemImage: "textformat") { showFonts = true }
+            } label: {
+                HStack {
+                    Text("글꼴")
+                    Spacer()
+                    Text(NoteFonts.title(current.font)).font(NoteFonts.font(current.font, size: 15))
+                    Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityIdentifier("style.font")
+            .sheet(isPresented: $showFonts) {
+                FontListSheet(current: current.font) { onOverride(NoteStyleOverride(font: $0)) }
+            }
+
             Picker("정렬", selection: Binding(
                 get: { current.align },
                 set: { onOverride(NoteStyleOverride(align: $0)) }
@@ -208,6 +242,29 @@ struct StylePanel: View {
         }
     }
 
+    // MARK: - 보드 꾸미기
+
+    @ViewBuilder
+    private func boardSections(_ settings: Board.Settings) -> some View {
+        Section {
+            swatches(Self.boardColors, selected: settings.background ?? "") { onBackground($0.isEmpty ? nil : $0) }
+        } header: {
+            Text("보드 배경색")
+        } footer: {
+            Text("아무것도 고르지 않았을 때 여기서 보드를 꾸며요. 노트·영역을 누르면 그 모양을 바꿔요.")
+        }
+        Section("배경 무늬") {
+            Picker("무늬", selection: Binding(get: { settings.pattern ?? .none }, set: { onPattern($0) })) {
+                Text("없음").tag(Board.Settings.Pattern.none)
+                Text("점").tag(Board.Settings.Pattern.dots)
+                Text("격자").tag(Board.Settings.Pattern.grid)
+                Text("줄").tag(Board.Settings.Pattern.lines)
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("board.pattern")
+        }
+    }
+
     // MARK: - 배경 영역
 
     @ViewBuilder
@@ -240,6 +297,21 @@ struct StylePanel: View {
 
     private func swatches(_ colors: [String], selected: String, action: @escaping (String) -> Void) -> some View {
         HStack(spacing: 8) {
+            swatchButtons(colors, selected: selected, action: action)
+            // 목록에 없는 색은 직접 고르기
+            ColorPicker("직접 고르기", selection: Binding(
+                get: { Color(hex: selected) ?? .gray },
+                set: { if let hex = $0.hexString { action(hex) } }
+            ), supportsOpacity: false)
+            .labelsHidden()
+            .frame(width: 28, height: 28)
+            .accessibilityIdentifier("swatch.custom")
+        }
+    }
+
+    @ViewBuilder
+    private func swatchButtons(_ colors: [String], selected: String, action: @escaping (String) -> Void) -> some View {
+        Group {
             ForEach(colors, id: \.self) { hex in
                 Button { action(hex) } label: {
                     ZStack {
