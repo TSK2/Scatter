@@ -19,7 +19,7 @@ public enum SVGExport {
         <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" \
         orient="auto-start-reverse"><path d="M1,1 L9,5 L1,9" fill="none" stroke="#8A8A8E" stroke-width="1.5"/></marker>
         </defs>
-        <rect width="100%" height="100%" fill="#FFFFFF"/>
+        <rect width="100%" height="100%" fill="\(color(board.settings.background ?? "", fallback: "#FFFFFF"))"/>
 
         """
 
@@ -82,7 +82,7 @@ public enum SVGExport {
             let align = switch style.align { case .leading: "left"; case .center: "center"; case .trailing: "right" }
             out += "<foreignObject x=\"\(n(r.x))\" y=\"\(n(textTop))\" width=\"\(n(r.w))\" height=\"\(n(max(r.y + r.h - textTop, 20)))\">"
             out += "<div xmlns=\"http://www.w3.org/1999/xhtml\" style=\"padding:6px;text-align:\(align);"
-            out += "font:\(n(style.fontSize))px -apple-system, 'Apple SD Gothic Neo', sans-serif;"
+            out += "font:\(n(style.fontSize))px \(cssFont(style.font));"
             out += "color:\(color(style.textColor, fallback: "#1F1F1F"));white-space:pre-wrap;word-wrap:break-word\">"
             out += markup(note.text)
             out += "</div></foreignObject>\n"
@@ -111,6 +111,7 @@ public enum SVGExport {
     static func markup(_ text: String) -> String {
         var s = escape(text)
         let rules: [(String, String)] = [
+            (#"\{(#[0-9A-Fa-f]{6})\}(.*?)\{/\}"#, "<span style=\"color:$1\">$2</span>"),
             (#"\*\*(.+?)\*\*"#, "<b>$1</b>"),
             (#"~~(.+?)~~"#, "<s>$1</s>"),
             (#"\*(.+?)\*"#, "<i>$1</i>"),
@@ -120,6 +121,20 @@ public enum SVGExport {
             s = re.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: template)
         }
         return s
+    }
+
+    /// 노트 글꼴 → CSS font-family
+    static func cssFont(_ font: String) -> String {
+        let base = "-apple-system, 'Apple SD Gothic Neo', sans-serif"
+        switch font {
+        case NoteFont.system: return base
+        case NoteFont.serif: return "'New York', 'AppleMyungjo', serif"
+        case NoteFont.rounded: return "ui-rounded, 'SF Pro Rounded', \(base)"
+        case NoteFont.mono: return "ui-monospace, Menlo, monospace"
+        default:
+            let safe = font.replacingOccurrences(of: "'", with: "").replacingOccurrences(of: "\"", with: "")
+            return "'\(escape(safe))', \(base)"
+        }
     }
 
     static func color(_ hex: String, fallback: String) -> String {

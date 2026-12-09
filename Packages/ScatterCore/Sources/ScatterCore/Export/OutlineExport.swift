@@ -191,6 +191,6 @@ public enum OutlineExport {
 
     /// 여러 줄 노트는 한 줄로 (줄바꿈 → 공백)
     static func oneLine(_ text: String) -> String {
-        text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+        InlineColor.strip(text).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
     }
 }

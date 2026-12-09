@@ -42,7 +42,8 @@ extension Board {
                 border: o?.border ?? style.border,
                 fontSize: o?.fontSize ?? style.fontSize,
                 align: o?.align ?? style.align,
-                borderWidth: o?.borderWidth ?? style.borderWidth
+                borderWidth: o?.borderWidth ?? style.borderWidth,
+                font: o?.font ?? style.font
             )
         }
         styles[name] = nil
@@ -67,7 +68,7 @@ extension Board {
 
     /// 서식 기호(`**`, `*`, `~~`)를 뺀 글자
     public static func plainText(_ text: String) -> String {
-        text.replacingOccurrences(of: "**", with: "")
+        InlineColor.strip(text).replacingOccurrences(of: "**", with: "")
             .replacingOccurrences(of: "~~", with: "")
             .replacingOccurrences(of: "*", with: "")
     }
