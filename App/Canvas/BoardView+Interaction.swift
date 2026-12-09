@@ -130,7 +130,9 @@ extension BoardView {
     func tapNote(_ id: String) {
         if editingID != nil, editingID != id { endEditing() }
         selectedRegion = nil
-        if Modifiers.shift || Modifiers.command {
+        selectedLink = nil
+        // 선택 모드(iPad)에서는 탭할 때마다 선택에 넣고 빼기
+        if Modifiers.shift || Modifiers.command || selectMode {
             if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
         } else {
             selection = [id]
@@ -150,6 +152,15 @@ extension BoardView {
             lastLongPress = nil
             return
         }
+        // 연결선 근처를 누르면 그 선을 고른다 (두 번 탭 새 노트보다 먼저)
+        if editingID == nil, let id = linkHit(at: location) {
+            lastBackgroundTap = nil
+            selection = []
+            selectedRegion = nil
+            selectedLink = id
+            return
+        }
+        selectedLink = nil
         if let last = lastBackgroundTap,
            now.timeIntervalSince(last.time) < 0.4,
            hypot(location.x - last.location.x, location.y - last.location.y) < 24
@@ -169,6 +180,10 @@ extension BoardView {
 
     func deleteSelection() {
         guard editingID == nil else { return }
+        if let id = selectedLink {
+            deleteSelectedLink(id)
+            return
+        }
         if selection.isEmpty, selectedRegion != nil {
             deleteSelectedRegion()
             return
@@ -311,9 +326,60 @@ extension BoardView {
 
     func toggleLink(_ a: String, _ b: String) {
         let arrow = Modifiers.option
+        var result = Board.LinkToggleResult.unchanged
         apply("연결") {
-            $0.toggleLink(between: a, and: b, kind: arrow ? .solid : .dotted, arrow: arrow ? .forward : .none)
+            result = $0.toggleLink(between: a, and: b, kind: arrow ? .solid : .dotted, arrow: arrow ? .forward : .none)
         }
+        switch result {
+        case .added: showToast("연결했어요", systemImage: "link")
+        case .removed: showToast("연결을 끊었어요", systemImage: "link.badge.plus")
+        case .unchanged: break
+        }
+    }
+
+    func zoomToActualSize() {
+        withAnimation(.snappy) {
+            camera = camera.zoomed(to: 1, around: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2), viewSize: viewSize)
+        }
+    }
+
+    func showToast(_ text: LocalizedStringKey, systemImage: String) {
+        withAnimation(.snappy) { toast = Toast(text: text, systemImage: systemImage) }
+    }
+
+    // MARK: - 연결선 하나 고르기
+
+    /// 화면 좌표 근처(손가락 14pt)의 연결선
+    func linkHit(at location: CGPoint) -> String? {
+        let rects = screenRects(liveCamera).mapValues(\.rect)
+        return LinkGeometry.hitLink(at: Point(location.x, location.y), links: board.links, rects: rects, tolerance: 14)
+    }
+
+    var selectedLinkValue: BoardLink? {
+        selectedLink.flatMap { id in board.links.first { $0.id == id } }
+    }
+
+    func applySelectedLinkStyle(_ change: LinkStyleChange) {
+        guard let id = selectedLink else { return }
+        apply("연결 모양") {
+            $0.setLinkStyle(linkIDs: [id], kind: change.kind, arrow: change.arrow, color: change.color,
+                            width: change.width, curved: change.curved)
+        }
+    }
+
+    func deleteSelectedLink(_ id: String) {
+        apply("연결 삭제") { $0.deleteLink(id: id) }
+        selectedLink = nil
+    }
+
+    func linkBar(_ link: BoardLink) -> some View {
+        LinkBar(
+            link: link,
+            onChange: applySelectedLinkStyle,
+            onDelete: { deleteSelectedLink(link.id) },
+            onClose: { selectedLink = nil }
+        )
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     // MARK: - 선택 핸들 (너비 조절 · 연결)
