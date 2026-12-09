@@ -12,15 +12,13 @@ struct ActionBar: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            button("새 노트", systemImage: "plus", id: "bar.newNote", action: onNewNote)
+            button("새 노트", caption: "새 노트", systemImage: "plus", id: "bar.newNote", action: onNewNote)
 
             Button {
                 selectMode.toggle()
                 if selectMode { connectMode = false }
             } label: {
-                Image(systemName: "rectangle.dashed")
-                    .frame(width: 44, height: 44)
-                    .background(selectMode ? Color.accentColor.opacity(0.2) : .clear, in: Circle())
+                item("rectangle.dashed", "여러 개 선택", on: selectMode)
             }
             .accessibilityLabel("선택 모드")
             .accessibilityValue(selectMode ? Text("켜짐") : Text("꺼짐"))
@@ -30,9 +28,7 @@ struct ActionBar: View {
                 connectMode.toggle()
                 if connectMode { selectMode = false }
             } label: {
-                Image(systemName: "scribble")
-                    .frame(width: 44, height: 44)
-                    .background(connectMode ? Color.accentColor.opacity(0.2) : .clear, in: Circle())
+                item("scribble", "선 긋기", on: connectMode)
             }
             .accessibilityLabel("연결 그리기")
             .accessibilityValue(connectMode ? Text("켜짐") : Text("꺼짐"))
@@ -40,18 +36,33 @@ struct ActionBar: View {
 
             Divider().frame(height: 24)
 
-            button("실행 취소", systemImage: "arrow.uturn.backward", id: "bar.undo", action: onUndo)
-            button("다시 실행", systemImage: "arrow.uturn.forward", id: "bar.redo", action: onRedo)
+            button("실행 취소", caption: "되돌리기", systemImage: "arrow.uturn.backward", id: "bar.undo", action: onUndo)
+            button("다시 실행", caption: "다시", systemImage: "arrow.uturn.forward", id: "bar.redo", action: onRedo)
         }
         .font(.system(size: 18, weight: .medium))
         .padding(.horizontal, 8)
+        .padding(.vertical, 2)
         .background(.regularMaterial, in: Capsule())
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
     }
 
-    private func button(_ title: LocalizedStringKey, systemImage: String, id: String, action: @escaping () -> Void) -> some View {
+    /// 아이콘 + 아래 작은 이름 (아이콘만으로는 뜻을 모른다는 사용자 테스트 결과)
+    private func item(_ systemImage: String, _ caption: LocalizedStringKey, on: Bool = false) -> some View {
+        VStack(spacing: 1) {
+            Image(systemName: systemImage).frame(height: 24)
+            Text(caption).font(.system(size: 10, weight: .regular))
+        }
+        .frame(width: 58, height: 48)
+        .background(on ? Color.accentColor.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: 14))
+        .contentShape(Rectangle())
+    }
+
+    private func button(
+        _ title: LocalizedStringKey, caption: LocalizedStringKey, systemImage: String, id: String,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
-            Image(systemName: systemImage).frame(width: 44, height: 44)
+            item(systemImage, caption)
         }
         .accessibilityLabel(title)
         .accessibilityIdentifier(id)
