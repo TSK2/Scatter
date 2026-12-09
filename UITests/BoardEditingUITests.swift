@@ -731,6 +731,63 @@ final class BoardEditingUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["hi"].waitForExistence(timeout: 2), "표시는 숨기고 글자만 보임")
     }
 
+    // MARK: - 빠른 연속 입력 · 화면 크기
+
+    @MainActor
+    func test다음_노트로_연달아_입력() throws {
+        let app = launchWithNewBoard()
+        createNote(app, at: CGVector(dx: 0.2, dy: 0.12))
+        editor(app).typeText("one")
+        app.buttons["kb.next"].firstMatch.tap()
+        editor(app).typeText("two")
+        app.buttons["kb.next"].firstMatch.tap()
+        editor(app).typeText("three")
+        app.buttons["kb.done"].firstMatch.tap()
+        XCTAssertTrue(waitFor(app, "notes=3"), "\(debugInfo(app))")
+        let one = frame(app, "one"), two = frame(app, "two"), three = frame(app, "three")
+        XCTAssertEqual(two.minX, one.minX, accuracy: 2, "같은 줄에 맞춰")
+        XCTAssertGreaterThan(two.minY, one.maxY, "바로 아래")
+        XCTAssertGreaterThan(three.minY, two.maxY)
+    }
+
+    @MainActor
+    func test세로_화면에서도_도구가_다_보인다() throws {
+        XCUIDevice.shared.orientation = .portrait
+        addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .landscapeLeft }
+        let app = launchWithNewBoard()
+        sleep(1)
+        let shot = { (name: String) in
+            let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            a.name = name
+            a.lifetime = .keepAlways
+            self.add(a)
+        }
+        shot("세로-빈-보드")
+        for id in ["menu.image", "menu.edit", "menu.arrange", "button.style", "menu.zoom"] {
+            XCTAssertTrue(app.descendants(matching: .any)[id].firstMatch.isHittable, "세로에서 툴바 \(id)")
+        }
+        for id in ["bar.newNote", "bar.selectMode", "bar.connectMode", "bar.group", "bar.undo", "bar.redo"] {
+            XCTAssertTrue(app.buttons[id].firstMatch.isHittable, "세로에서 동작 바 \(id)")
+        }
+        makeNotes(app, [("pA", CGVector(dx: 0.15, dy: 0.15)), ("pB", CGVector(dx: 0.6, dy: 0.15))])
+        app.staticTexts["pA"].press(forDuration: 0.2, thenDragTo: app.staticTexts["pB"])
+        XCTAssertTrue(waitFor(app, "links=1"))
+        tapLink(app, "pA", "pB")
+        XCTAssertTrue(app.descendants(matching: .any)["linkbar"].waitForExistence(timeout: 2))
+        shot("세로-연결선-막대")
+        // 막대가 좁으면 가로로 밀어서 끝 버튼까지 닿는다
+        let del = app.buttons["linkbar.delete"].firstMatch
+        if !del.isHittable { app.descendants(matching: .any)["linkbar"].firstMatch.swipeLeft() }
+        XCTAssertTrue(del.isHittable, "연결선 막대 삭제 버튼에 닿아야 함")
+        app.buttons["linkbar.close"].firstMatch.tap()
+
+        app.staticTexts["pA"].tap()
+        openStylePanel(app)
+        shot("세로-스타일-패널")
+        XCTAssertTrue(app.buttons["quick.title"].firstMatch.waitForExistence(timeout: 2), "세로에서 스타일 패널")
+        closeStylePanel(app)
+    }
+
     // MARK: - 화면 투어 (사용자 테스트용 스크린샷; SCATTER_TOUR=1 일 때만)
 
     @MainActor
