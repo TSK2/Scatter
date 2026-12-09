@@ -26,6 +26,12 @@ struct BoardView: View {
     @State var editText = ""
     /// 새로 만들어 편집 중인 노트. 글자를 쓰고 편집을 끝내야 문서에 들어간다.
     @State var pendingNote: Note?
+    /// 새 노트를 선 긋기로 만들었을 때, 함께 연결할 원래 노트
+    @State var pendingLinkFrom: String?
+    /// 켜면 노트에서 끌 때 이동 대신 연결선을 긋는다 (손가락·펜으로 인식 안 되는 스타일러스용)
+    @State var connectMode = false
+    /// Apple Pencil 로 노트에서 선을 긋는 중
+    @State var pencilLinking = false
     @State var noteDrag: NoteDrag?
     @State var lastBackgroundTap: BackgroundTap?
     @State var panDrag: CGSize = .zero
@@ -157,7 +163,7 @@ struct BoardView: View {
                 }
             }
 
-            LinkLayer(links: board.links, screenRects: rects, zoom: cam.zoom)
+            LinkLayer(links: displayLinks, screenRects: rects, zoom: cam.zoom)
                 .allowsHitTesting(false)
 
             // 뷰포트 컬링: 화면 근처의 노트만 뷰로 만든다. (편집 중인 노트는 항상 유지)
@@ -180,7 +186,7 @@ struct BoardView: View {
 
             #if DEBUG
             // UI 테스트용: 실행 취소 기록 상태 (화면에는 안 보임)
-            Text(verbatim: "undo=\(undoManager?.undoActionName ?? "nil")|can=\(undoManager?.canUndo == true)")
+            Text(verbatim: "undo=\(undoManager?.undoActionName ?? "nil")|can=\(undoManager?.canUndo == true)|links=\(board.links.count)|notes=\(board.notes.count)")
                 .font(.system(size: 1))
                 .opacity(0.01)
                 .allowsHitTesting(false)
@@ -188,9 +194,28 @@ struct BoardView: View {
             #endif
         }
         #if os(iOS)
+        // 펜·트랙패드·길게 누르기는 노트 위에서 시작해도 받도록 화면 전체에 붙인다
+        .modifier(TouchExtras(
+            onLongPress: { longPressCreate(at: $0) },
+            onPencil: { state, point in handlePencil(state, at: point) },
+            onScroll: { handleTrackpadScroll($0) }
+        ))
+        .overlay(alignment: .top) {
+            if connectMode {
+                Label("노트에서 다른 노트로 선을 그으면 연결, 빈 곳으로 그으면 새 노트가 이어져요", systemImage: "scribble")
+                    .font(.callout)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.top, 8)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("hint.connectMode")
+            }
+        }
         .overlay(alignment: .bottom) {
             ActionBar(
                 selectMode: $selectMode,
+                connectMode: $connectMode,
                 onNewNote: { createNote(atScreen: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2)) },
                 onUndo: { endEditing(); undoManager?.undo() },
                 onRedo: { endEditing(); undoManager?.redo() }
@@ -228,13 +253,6 @@ struct BoardView: View {
                 SpatialTapGesture(coordinateSpace: .named(Self.space))
                     .onEnded { handleBackgroundTap(at: $0.location) }
             )
-            #if os(iOS)
-            .modifier(TouchExtras(
-                onLongPress: { longPressCreate(at: $0) },
-                onPencil: { state, point in handlePencil(state, at: point) },
-                onScroll: { handleTrackpadScroll($0) }
-            ))
-            #endif
     }
 
     @ViewBuilder
@@ -289,17 +307,17 @@ struct BoardView: View {
                 .accessibilityIdentifier("handle.resize")
                 .accessibilityLabel("너비 조절")
 
-            if linkDrag == nil {
-                Image(systemName: "link.circle.fill")
-                    .font(.system(size: 20))
-                    .foregroundStyle(.white, Color.accentColor)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-                    .position(x: r.midX, y: r.maxY + 18)
-                    .gesture(linkHandleGesture(id))
-                    .accessibilityIdentifier("handle.link")
-                    .accessibilityLabel("연결 핸들")
-            }
+            // 주의: 끄는 동안 핸들을 화면에서 빼면 진행 중인 드래그가 취소된다 → 투명하게만 숨긴다
+            Image(systemName: "link.circle.fill")
+                .font(.system(size: 20))
+                .foregroundStyle(.white, Color.accentColor)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .opacity(linkDrag == nil ? 1 : 0)
+                .position(x: r.midX, y: r.maxY + 18)
+                .gesture(linkHandleGesture(id))
+                .accessibilityIdentifier("handle.link")
+                .accessibilityLabel("연결 핸들")
         }
     }
 
@@ -349,6 +367,8 @@ struct BoardView: View {
             Text("아직 노트가 없어요")
                 .font(.headline)
             Text("빈 곳을 두 번 눌러 노트를 만들어 보세요.")
+                .font(.subheadline)
+            Text("노트에서 선을 그어 다른 노트나 빈 곳으로 이으면 연결돼요.")
                 .font(.subheadline)
         }
         .foregroundStyle(.secondary)
