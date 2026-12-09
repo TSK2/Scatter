@@ -5,12 +5,7 @@ extension Board {
     /// 선택한 노트에 개별 스타일을 덧씌운다. `change` 에서 지정한 항목만 바뀐다.
     public mutating func applyOverride(_ change: NoteStyleOverride, to ids: Set<String>) {
         for i in notes.indices where ids.contains(notes[i].id) {
-            var o = notes[i].overrides ?? NoteStyleOverride()
-            if let v = change.fill { o.fill = v }
-            if let v = change.stroke { o.stroke = v }
-            if let v = change.textColor { o.textColor = v }
-            if let v = change.border { o.border = v }
-            if let v = change.fontSize { o.fontSize = v }
+            let o = (notes[i].overrides ?? NoteStyleOverride()).merged(with: change)
             notes[i].overrides = o.isEmpty ? nil : o
         }
     }
@@ -45,7 +40,9 @@ extension Board {
                 stroke: o?.stroke ?? style.stroke,
                 textColor: o?.textColor ?? style.textColor,
                 border: o?.border ?? style.border,
-                fontSize: o?.fontSize ?? style.fontSize
+                fontSize: o?.fontSize ?? style.fontSize,
+                align: o?.align ?? style.align,
+                borderWidth: o?.borderWidth ?? style.borderWidth
             )
         }
         styles[name] = nil
