@@ -157,7 +157,14 @@ struct BoardView: View {
         chrome(canvasStack(cam: cam, rects: rects, visible: visible, dropTarget: dropTarget))
         .coordinateSpace(.named(Self.space))
         .simultaneousGesture(zoomGesture)
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { viewSize = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { new in
+            // 화면 크기가 바뀌어도(옆 패널 열기·화면 회전) 왼쪽 위를 고정해 노트가 옆으로 밀리지 않게
+            if viewSize != .zero {
+                camera.pan.width += (viewSize.width - new.width) / 2
+                camera.pan.height += (viewSize.height - new.height) / 2
+            }
+            viewSize = new
+        }
         .clipped()
         // 주의: toolbar 는 inspector 뒤에 붙여야 보드 화면 툴바로 남는다 (앞에 붙이면 툴바가 사라짐)
         .inspector(isPresented: $showStylePanel) {
@@ -289,7 +296,7 @@ struct BoardView: View {
 
             #if DEBUG
             // UI 테스트용: 실행 취소 기록 상태 (화면에는 안 보임)
-            Text(verbatim: "undo=\(undoManager?.undoActionName ?? "nil")|can=\(undoManager?.canUndo == true)|links=\(board.links.count)|notes=\(board.notes.count)|images=\(board.assets.count)|border=\(board.notes.last.map { board.resolvedStyle(for: $0).border.rawValue } ?? "-")|size=\(board.notes.last.map { Int(board.resolvedStyle(for: $0).fontSize) } ?? 0)|selLink=\(selectedLink != nil)|line=\(board.links.first.map { "\($0.kind.rawValue),\($0.isCurved ? "curved" : "straight"),\($0.lineWidth)" } ?? "-")")
+            Text(verbatim: "undo=\(undoManager?.undoActionName ?? "nil")|can=\(undoManager?.canUndo == true)|links=\(board.links.count)|notes=\(board.notes.count)|images=\(board.assets.count)|border=\(board.notes.last.map { board.resolvedStyle(for: $0).border.rawValue } ?? "-")|size=\(board.notes.last.map { Int(board.resolvedStyle(for: $0).fontSize) } ?? 0)|selLink=\(selectedLink != nil)|panel=\(showStylePanel)|line=\(board.links.first.map { "\($0.kind.rawValue),\($0.isCurved ? "curved" : "straight"),\($0.lineWidth)" } ?? "-")")
                 .font(.system(size: 1))
                 .opacity(0.01)
                 .allowsHitTesting(false)
@@ -548,10 +555,9 @@ struct BoardView: View {
                 Button("전체 보기", systemImage: "arrow.up.left.and.arrow.down.right") { fitToContent() }
                     .keyboardShortcut("1", modifiers: .command)
             } label: {
-                Label("\(Int((liveCamera.zoom * 100).rounded()))%", systemImage: "magnifyingglass")
+                Text("\(Int((liveCamera.zoom * 100).rounded()))%")
                     .monospacedDigit()
             }
-            .labelStyle(.titleAndIcon)
             .accessibilityLabel("보기 배율")
             .accessibilityIdentifier("menu.zoom")
             #else
