@@ -123,7 +123,7 @@ struct LinkBar: View {
     private func widthButton(_ width: Double, _ title: LocalizedStringKey) -> some View {
         Button { onChange(.init(width: width)) } label: {
             VStack(spacing: 2) {
-                Capsule().frame(width: 26, height: max(1, width + 0.5)).frame(height: 24)
+                Capsule().fill(Color.primary).frame(width: 26, height: max(1, width + 0.5)).frame(height: 24)
                 Text(title).font(.system(size: 10))
             }
             .frame(width: 46, height: 48)
