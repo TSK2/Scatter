@@ -1,4 +1,9 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#else
+import AppKit
+#endif
 
 extension Color {
     /// `#RRGGBB` / `#RRGGBBAA` → Color. 빈 문자열이나 잘못된 값은 nil (= 시스템 기본 색 사용).
@@ -37,5 +42,18 @@ extension Color {
         case false?: return Color(.sRGB, white: 0.95, opacity: 1)
         case nil: return .primary
         }
+    }
+
+    /// 색 → `#RRGGBB` (직접 고른 색을 파일에 저장할 때)
+    var hexString: String? {
+        #if os(iOS)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a) else { return nil }
+        #else
+        guard let c = NSColor(self).usingColorSpace(.sRGB) else { return nil }
+        let r = c.redComponent, g = c.greenComponent, b = c.blueComponent
+        #endif
+        func v(_ x: CGFloat) -> Int { Int((min(max(x, 0), 1) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", v(r), v(g), v(b))
     }
 }
