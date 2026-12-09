@@ -294,10 +294,13 @@ final class BoardEditingUITests: XCTestCase {
         app.staticTexts["styled"].tap()
 
         app.buttons["button.style"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["panel.style"].waitForExistence(timeout: 2), "스타일 패널이 열려야 함")
         let swatch = app.buttons["swatch.#FFF6D5"].firstMatch
-        XCTAssertTrue(swatch.waitForExistence(timeout: 2), "스타일 패널이 열려야 함")
+        scrollPanel(app, to: swatch)
         swatch.tap()
-        app.descendants(matching: .any)["style.fontSize"].firstMatch.buttons.element(boundBy: 1).tap() // +
+        let size = app.descendants(matching: .any)["style.fontSize"].firstMatch
+        scrollPanel(app, to: size)
+        size.buttons.element(boundBy: 1).tap() // +
         XCTAssertEqual(app.state, .runningForeground)
         XCTAssertTrue(app.staticTexts["글자 크기 16"].waitForExistence(timeout: 2), "글자 크기 14 → 16")
     }
@@ -429,8 +432,10 @@ final class BoardEditingUITests: XCTestCase {
     @MainActor
     private func scrollPanel(_ app: XCUIApplication, to element: XCUIElement) {
         let panel = app.descendants(matching: .any)["panel.style"].firstMatch
-        for _ in 0..<8 where !(element.exists && element.isHittable) {
-            panel.swipeUp()
+        // 한 번에 휙 넘기면 줄을 지나쳐 버리므로 짧게 끌어서 조금씩 내린다
+        for _ in 0..<12 where !(element.exists && element.isHittable) {
+            let from = panel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            from.press(forDuration: 0.05, thenDragTo: panel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
         }
     }
 
