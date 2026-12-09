@@ -344,14 +344,18 @@ struct BoardView: View {
                         .allowsHitTesting(false)
                         .accessibilityIdentifier("hint.connectMode")
                 }
-                ActionBar(
-                selectMode: $selectMode,
-                connectMode: $connectMode,
-                onNewNote: { createNote(atScreen: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2)) },
-                onUndo: { endEditing(); undoManager?.undo() },
-                onRedo: { endEditing(); undoManager?.redo() },
-                onGroup: selection.isEmpty || editingID != nil ? nil : { makeRegionFromSelection() }
-                )
+                // 글자 편집 중에는 숨긴다: 키보드를 따라 올라와 노트를 가리기 때문 (키보드 위 막대가 대신함)
+                if editingID == nil {
+                    ActionBar(
+                        selectMode: $selectMode,
+                        connectMode: $connectMode,
+                        onNewNote: { createNote(atScreen: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2)) },
+                        onUndo: { endEditing(); undoManager?.undo() },
+                        onRedo: { endEditing(); undoManager?.redo() },
+                        onGroup: selection.isEmpty ? nil : { makeRegionFromSelection() }
+                    )
+                    .transition(.opacity)
+                }
             }
             .padding(.bottom, 16)
         }
