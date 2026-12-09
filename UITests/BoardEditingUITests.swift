@@ -788,7 +788,7 @@ final class BoardEditingUITests: XCTestCase {
         closeStylePanel(app)
     }
 
-    // MARK: - 문서 목록 미리보기 · 앱 아이콘 (눈으로 확인용 스크린샷)
+    // MARK: - 문서 목록 미리보기 (눈으로 확인용 스크린샷)
 
     @MainActor
     func test문서_목록에_보드_그림_미리보기() throws {
@@ -802,14 +802,7 @@ final class BoardEditingUITests: XCTestCase {
         a.name = "문서-목록-미리보기"
         a.lifetime = .keepAlways
         add(a)
-        XCUIDevice.shared.press(.home)
-        sleep(2)
-        let h = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        h.name = "홈-화면-아이콘"
-        h.lifetime = .keepAlways
-        add(h)
-        app.activate()
-        // 정리(teardown)는 문서 선택 화면에서 이 문서를 지운다
+        // 홈 화면으로 나가면 정리(teardown)가 문서를 못 찾아 테스트 문서가 남았다 → 홈 화면 확인은 하지 않는다
     }
 
     // MARK: - 화면 투어 (사용자 테스트용 스크린샷; SCATTER_TOUR=1 일 때만)
