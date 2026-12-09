@@ -30,3 +30,6 @@ Packages/*/.build/
 
 # 직접 빌드할 때 내 서명 값 (Config/Signing.xcconfig 참고)
 Config/Signing.local.xcconfig
+
+# 로컬 빌드 임시 폴더
+.build-tmp/

@@ -6,7 +6,7 @@
 //   DEVELOPMENT_TEAM = ABCDE12345        // Xcode > Settings > Accounts 에서 내 Apple ID 팀 ID
 //   SCATTER_BUNDLE_PREFIX = com.내아이디  // 다른 사람과 겹치지 않는 이름 (예: com.hong)
 
-DEVELOPMENT_TEAM = JSV46UQZ5W
-SCATTER_BUNDLE_PREFIX = com.tsk2
+DEVELOPMENT_TEAM =
+SCATTER_BUNDLE_PREFIX = com.example
 
 #include? "Signing.local.xcconfig"
