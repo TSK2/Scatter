@@ -11,6 +11,8 @@ struct LinkLayer: View {
     /// 노트 ID → 화면 좌표 사각형
     let screenRects: [String: CGRect]
     let zoom: CGFloat
+    /// 탭해서 고른 연결선 (파란 띠로 강조)
+    var selectedID: String?
 
     var body: some View {
         Canvas { ctx, _ in
@@ -28,6 +30,7 @@ struct LinkLayer: View {
                 }
 
                 var line = Path()
+
                 line.move(to: seg.start.cg)
                 // 화살촉 방향: 곡선이면 조절점에서 끝점으로 향한다
                 var tailForEnd = seg.start, tailForStart = seg.end
@@ -38,6 +41,10 @@ struct LinkLayer: View {
                     tailForStart = c
                 } else {
                     line.addLine(to: seg.end.cg)
+                }
+                if link.id == selectedID {
+                    ctx.stroke(line, with: .color(.accentColor.opacity(0.35)),
+                               style: StrokeStyle(lineWidth: width + 10, lineCap: .round))
                 }
                 ctx.stroke(line, with: color, style: StrokeStyle(lineWidth: width, lineCap: .round, dash: dash))
 
