@@ -76,6 +76,14 @@ public enum LinkGeometry {
         return (start, end)
     }
 
+    /// 곡선 연결의 조절점: 두 끝점 중간에서 수직 방향으로 선 길이의 `bend` 만큼 휜다.
+    public static func curveControl(start: Point, end: Point, bend: Double = 0.2) -> Point {
+        let mx = (start.x + end.x) / 2, my = (start.y + end.y) / 2
+        let dx = end.x - start.x, dy = end.y - start.y
+        // 왼쪽 수직 방향 (-dy, dx) — 길이 자체가 선 길이라 bend 를 곱하면 된다
+        return Point(mx - dy * bend, my + dx * bend)
+    }
+
     /// 선분 끝(`tip`)에 그릴 화살촉의 두 날개 끝점.
     public static func arrowHead(tip: Point, from tail: Point, length: Double = 9, spread: Double = 0.45)
         -> (Point, Point)
