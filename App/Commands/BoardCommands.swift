@@ -154,6 +154,11 @@ struct BoardCommands: Commands {
                 .disabled(!editing)
             Button("취소선") { EditorBridge.shared.strikethrough() }
                 .keyboardShortcut("x", modifiers: [.command, .shift])
+            Menu("글자 색") {
+                ForEach(EditorBridge.textColors, id: \.hex) { c in
+                    Button(LocalizedStringKey(c.name)) { EditorBridge.shared.color(c.hex) }
+                }
+            }
                 .disabled(!editing)
         }
 

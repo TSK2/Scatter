@@ -12,6 +12,7 @@ struct NoteTextEditor {
     var fontSize: CGFloat
     var textColorHex: String
     var fillHex: String = ""
+    var fontName: String = ""
     var onCommit: () -> Void
 }
 
@@ -29,18 +30,18 @@ extension NoteTextEditor: UIViewRepresentable {
         view.backgroundColor = .clear
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0
-        view.font = .systemFont(ofSize: fontSize)
+        view.font = NoteFonts.platform(fontName, size: fontSize)
         view.textColor = UIColor(Color.noteText(textColorHex, fill: fillHex))
         view.text = text
         view.accessibilityIdentifier = "note.editor"
         view.inputAccessoryView = Self.formatBar(commit: { context.coordinator.parent.onCommit() })
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let coordinator = context.coordinator
-        EditorBridge.shared.wrapSelection = { [weak view] marker in
+        EditorBridge.shared.wrapSelection = { [weak view] open, close in
             guard let view, let range = view.selectedTextRange else { return }
             let selected = view.text(in: range) ?? ""
-            view.replace(range, withText: marker + selected + marker)
-            if selected.isEmpty, let p = view.position(from: range.start, offset: marker.count) {
+            view.replace(range, withText: open + selected + close)
+            if selected.isEmpty, let p = view.position(from: range.start, offset: open.count) {
                 view.selectedTextRange = view.textRange(from: p, to: p)
             }
             coordinator.parent.text = view.text
@@ -59,12 +60,29 @@ extension NoteTextEditor: UIViewRepresentable {
             b.accessibilityIdentifier = id
             return b
         }
+        /// 글자 색: 누르면 색 목록, 고르면 선택한 글자(없으면 커서 자리)에 색 표시
+        func colorItem() -> UIBarButtonItem {
+            let actions = EditorBridge.textColors.map { c in
+                let swatch = UIImage(systemName: "circle.fill")?
+                    .withTintColor(UIColor(Color(hex: c.hex) ?? .red), renderingMode: .alwaysOriginal)
+                let a = UIAction(title: String(localized: String.LocalizationValue(c.name)), image: swatch) { _ in
+                    MainActor.assumeIsolated { EditorBridge.shared.color(c.hex) }
+                }
+                a.accessibilityIdentifier = "kb.color.\(c.hex)"
+                return a
+            }
+            let b = UIBarButtonItem(image: UIImage(systemName: "paintbrush.pointed"), menu: UIMenu(title: String(localized: "글자 색"), children: actions))
+            b.accessibilityLabel = String(localized: "글자 색")
+            b.accessibilityIdentifier = "kb.color"
+            return b
+        }
         let done = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { _ in commit() })
         done.accessibilityIdentifier = "kb.done"
         bar.items = [
             item("bold", String(localized: "굵게"), "kb.bold") { EditorBridge.shared.bold() },
             item("italic", String(localized: "기울임"), "kb.italic") { EditorBridge.shared.italic() },
             item("strikethrough", String(localized: "취소선"), "kb.strike") { EditorBridge.shared.strikethrough() },
+            colorItem(),
             .flexibleSpace(),
             done,
         ]
@@ -76,7 +94,7 @@ extension NoteTextEditor: UIViewRepresentable {
         context.coordinator.parent = self
         // 한글 조합 중에는 덮어쓰지 않는다
         if view.markedTextRange == nil, view.text != text { view.text = text }
-        view.font = .systemFont(ofSize: fontSize)
+        view.font = NoteFonts.platform(fontName, size: fontSize)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: EditorTextView, context: Context) -> CGSize? {
@@ -148,17 +166,17 @@ extension NoteTextEditor: NSViewRepresentable {
         view.textContainer?.widthTracksTextView = true
         view.isVerticallyResizable = true
         view.isHorizontallyResizable = false
-        view.font = .systemFont(ofSize: fontSize)
+        view.font = NoteFonts.platform(fontName, size: fontSize)
         view.textColor = NSColor(Color.noteText(textColorHex, fill: fillHex))
         view.string = text
         view.setAccessibilityIdentifier("note.editor")
-        EditorBridge.shared.wrapSelection = { [weak view] marker in
+        EditorBridge.shared.wrapSelection = { [weak view] open, close in
             guard let view else { return }
             let range = view.selectedRange()
             let selected = (view.string as NSString).substring(with: range)
-            view.insertText(marker + selected + marker, replacementRange: range) // textDidChange 호출됨
+            view.insertText(open + selected + close, replacementRange: range) // textDidChange 호출됨
             if selected.isEmpty {
-                view.setSelectedRange(NSRange(location: range.location + marker.count, length: 0))
+                view.setSelectedRange(NSRange(location: range.location + (open as NSString).length, length: 0))
             }
         }
         Task { @MainActor in view.window?.makeFirstResponder(view) }
@@ -169,7 +187,7 @@ extension NoteTextEditor: NSViewRepresentable {
         context.coordinator.parent = self
         // 한글 조합 중에는 덮어쓰지 않는다
         if !view.hasMarkedText(), view.string != text { view.string = text }
-        view.font = .systemFont(ofSize: fontSize)
+        view.font = NoteFonts.platform(fontName, size: fontSize)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: NSTextView, context: Context) -> CGSize? {
