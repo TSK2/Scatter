@@ -33,6 +33,16 @@ extension NoteTextEditor: UIViewRepresentable {
         view.text = text
         view.accessibilityIdentifier = "note.editor"
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let coordinator = context.coordinator
+        EditorBridge.shared.wrapSelection = { [weak view] marker in
+            guard let view, let range = view.selectedTextRange else { return }
+            let selected = view.text(in: range) ?? ""
+            view.replace(range, withText: marker + selected + marker)
+            if selected.isEmpty, let p = view.position(from: range.start, offset: marker.count) {
+                view.selectedTextRange = view.textRange(from: p, to: p)
+            }
+            coordinator.parent.text = view.text
+        }
         Task { @MainActor in view.becomeFirstResponder() }
         return view
     }
@@ -117,6 +127,15 @@ extension NoteTextEditor: NSViewRepresentable {
         view.textColor = NSColor(Color(hex: textColorHex) ?? .primary)
         view.string = text
         view.setAccessibilityIdentifier("note.editor")
+        EditorBridge.shared.wrapSelection = { [weak view] marker in
+            guard let view else { return }
+            let range = view.selectedRange()
+            let selected = (view.string as NSString).substring(with: range)
+            view.insertText(marker + selected + marker, replacementRange: range) // textDidChange 호출됨
+            if selected.isEmpty {
+                view.setSelectedRange(NSRange(location: range.location + marker.count, length: 0))
+            }
+        }
         Task { @MainActor in view.window?.makeFirstResponder(view) }
         return view
     }
