@@ -20,12 +20,21 @@ public struct Board: Codable, Equatable, Sendable {
     public struct Settings: Codable, Equatable, Sendable {
         public enum Theme: String, Codable, Sendable { case light, dark }
 
+        /// 보드 배경 무늬
+        public enum Pattern: String, Codable, Sendable, CaseIterable { case none, dots, grid, lines }
+
         public var gridSnap: Bool
         public var theme: Theme?
+        /// 보드 배경색 `#RRGGBB`. nil 이면 시스템 기본 (라이트/다크 모드를 따라감)
+        public var background: String?
+        /// 배경 무늬. nil 이면 없음
+        public var pattern: Pattern?
 
-        public init(gridSnap: Bool = false, theme: Theme? = nil) {
+        public init(gridSnap: Bool = false, theme: Theme? = nil, background: String? = nil, pattern: Pattern? = nil) {
             self.gridSnap = gridSnap
             self.theme = theme
+            self.background = background
+            self.pattern = pattern
         }
     }
 

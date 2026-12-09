@@ -13,6 +13,16 @@ public enum NoteBorder: String, Codable, Sendable, CaseIterable {
     case dashed
 }
 
+/// 노트 글꼴. 빈 문자열 = 시스템 기본, 아래 이름 = 시스템 글꼴 모양, 그 밖 = 글꼴 이름(family).
+public enum NoteFont {
+    public static let system = ""
+    public static let serif = "serif"
+    public static let rounded = "rounded"
+    public static let mono = "mono"
+    /// 이름을 정한 글꼴 모양 (기기에 없는 글꼴 이름이면 앱이 시스템 글꼴로 대신 그림)
+    public static let designs = [system, serif, rounded, mono]
+}
+
 /// 노트 글자 정렬.
 public enum TextAlign: String, Codable, Sendable, CaseIterable {
     case leading, center, trailing
@@ -30,6 +40,8 @@ public struct NoteStyle: Codable, Equatable, Hashable, Sendable {
     public var fontSize: Double
     public var align: TextAlign
     public var borderWidth: Double
+    /// 글꼴 (`NoteFont` 참고). 나중에 추가된 항목
+    public var font: String
 
     public init(
         fill: String = "#00000000",
@@ -38,7 +50,8 @@ public struct NoteStyle: Codable, Equatable, Hashable, Sendable {
         border: NoteBorder = .none,
         fontSize: Double = 14,
         align: TextAlign = .leading,
-        borderWidth: Double = 1
+        borderWidth: Double = 1,
+        font: String = NoteFont.system
     ) {
         self.fill = fill
         self.stroke = stroke
@@ -47,6 +60,7 @@ public struct NoteStyle: Codable, Equatable, Hashable, Sendable {
         self.fontSize = fontSize
         self.align = align
         self.borderWidth = borderWidth
+        self.font = font
     }
 
     public init(from decoder: Decoder) throws {
@@ -58,6 +72,24 @@ public struct NoteStyle: Codable, Equatable, Hashable, Sendable {
         fontSize = try c.decode(Double.self, forKey: .fontSize)
         align = try c.decodeIfPresent(TextAlign.self, forKey: .align) ?? .leading
         borderWidth = try c.decodeIfPresent(Double.self, forKey: .borderWidth) ?? 1
+        font = try c.decodeIfPresent(String.self, forKey: .font) ?? NoteFont.system
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case fill, stroke, textColor, border, fontSize, align, borderWidth, font
+    }
+
+    /// 기본 글꼴이면 파일에 쓰지 않는다 (예전 파일과 diff 를 작게)
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(fill, forKey: .fill)
+        try c.encode(stroke, forKey: .stroke)
+        try c.encode(textColor, forKey: .textColor)
+        try c.encode(border, forKey: .border)
+        try c.encode(fontSize, forKey: .fontSize)
+        try c.encode(align, forKey: .align)
+        try c.encode(borderWidth, forKey: .borderWidth)
+        if !font.isEmpty { try c.encode(font, forKey: .font) }
     }
 
     /// Scapple처럼 테두리 없이 글자만 보이는 기본 스타일.
@@ -73,6 +105,7 @@ public struct NoteStyleOverride: Codable, Equatable, Hashable, Sendable {
     public var fontSize: Double?
     public var align: TextAlign?
     public var borderWidth: Double?
+    public var font: String?
 
     public init(
         fill: String? = nil,
@@ -81,7 +114,8 @@ public struct NoteStyleOverride: Codable, Equatable, Hashable, Sendable {
         border: NoteBorder? = nil,
         fontSize: Double? = nil,
         align: TextAlign? = nil,
-        borderWidth: Double? = nil
+        borderWidth: Double? = nil,
+        font: String? = nil
     ) {
         self.fill = fill
         self.stroke = stroke
@@ -90,11 +124,12 @@ public struct NoteStyleOverride: Codable, Equatable, Hashable, Sendable {
         self.fontSize = fontSize
         self.align = align
         self.borderWidth = borderWidth
+        self.font = font
     }
 
     public var isEmpty: Bool {
         fill == nil && stroke == nil && textColor == nil && border == nil && fontSize == nil
-            && align == nil && borderWidth == nil
+            && align == nil && borderWidth == nil && font == nil
     }
 
     public func applied(to base: NoteStyle) -> NoteStyle {
@@ -105,7 +140,8 @@ public struct NoteStyleOverride: Codable, Equatable, Hashable, Sendable {
             border: border ?? base.border,
             fontSize: fontSize ?? base.fontSize,
             align: align ?? base.align,
-            borderWidth: borderWidth ?? base.borderWidth
+            borderWidth: borderWidth ?? base.borderWidth,
+            font: font ?? base.font
         )
     }
 
@@ -118,7 +154,8 @@ public struct NoteStyleOverride: Codable, Equatable, Hashable, Sendable {
             border: change.border ?? border,
             fontSize: change.fontSize ?? fontSize,
             align: change.align ?? align,
-            borderWidth: change.borderWidth ?? borderWidth
+            borderWidth: change.borderWidth ?? borderWidth,
+            font: change.font ?? font
         )
     }
 }
