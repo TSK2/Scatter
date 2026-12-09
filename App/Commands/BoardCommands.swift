@@ -16,6 +16,7 @@ struct BoardActions {
     var delete: () -> Void
     var setLinkKind: (LinkKind) -> Void
     var setArrow: (LinkArrow) -> Void
+    var setCurved: (Bool) -> Void
     var nudge: (Double, Double) -> Void
     var align: (AlignEdge) -> Void
     var distribute: (LayoutAxis) -> Void
@@ -86,7 +87,11 @@ struct BoardCommands: Commands {
         CommandMenu("연결") {
             let enabled = boardHandlesEdit && (actions?.selectionCount ?? 0) >= 2
             Button("점선") { actions?.setLinkKind(.dotted) }.disabled(!enabled)
+            Button("파선") { actions?.setLinkKind(.dashed) }.disabled(!enabled)
             Button("실선") { actions?.setLinkKind(.solid) }.disabled(!enabled)
+            Divider()
+            Button("곡선으로") { actions?.setCurved(true) }.disabled(!enabled)
+            Button("직선으로") { actions?.setCurved(false) }.disabled(!enabled)
             Divider()
             Button("화살표 없음") { actions?.setArrow(.none) }.disabled(!enabled)
             Button("화살표 →") { actions?.setArrow(.forward) }.disabled(!enabled)

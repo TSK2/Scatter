@@ -1,3 +1,4 @@
+import PhotosUI
 import ScatterCore
 import SwiftUI
 
@@ -52,6 +53,9 @@ struct BoardView: View {
     @State var regionResize: RegionResize?
     @State var searchText = ""
     @State var showStylePanel = false
+    @State var showPhotoPicker = false
+    @State var photoItem: PhotosPickerItem?
+    @State var showImageImporter = false
     @State var exportFile: ExportFile?
     @State var isExporting = false
 
@@ -232,6 +236,30 @@ struct BoardView: View {
         .onSubmit(of: .search) { selectSearchMatches() }
         .navigationTitle(board.meta.title)
         .focusedSceneValue(\.boardActions, boardActions)
+        .dropDestination(for: DroppedImage.self) { items, location in
+            for (i, item) in items.enumerated() {
+                insertImage(item.data, atScreen: CGPoint(x: location.x + CGFloat(i * 24), y: location.y + CGFloat(i * 24)))
+            }
+            return !items.isEmpty
+        }
+        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task { @MainActor in
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    insertImage(data, atScreen: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2))
+                }
+                photoItem = nil
+            }
+        }
+        .fileImporter(isPresented: $showImageImporter, allowedContentTypes: [.image]) { result in
+            guard case let .success(url) = result else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            if let data = try? Data(contentsOf: url) {
+                insertImage(data, atScreen: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2))
+            }
+        }
         .fileExporter(
             isPresented: $isExporting,
             document: exportFile,
@@ -261,7 +289,12 @@ struct BoardView: View {
         if note.id == editingID {
             // 편집 중 글자는 editText 에 두고, 편집이 끝날 때 문서에 한 번 반영한다.
             // (배열 위치 바인딩은 노트 삭제 후 크래시, 문서에 바로 쓰면 글자마다 실행 취소 기록이 생긴다)
-            NoteChrome(style: style, width: note.w, isSelected: true) {
+            NoteChrome(
+                style: style,
+                width: note.w,
+                image: note.image.flatMap { key in board.assets[key].flatMap { ImageCache.shared.image(key: key, asset: $0) } },
+                isSelected: true
+            ) {
                 NoteTextEditor(
                     text: editorBinding(for: note.id),
                     fontSize: CGFloat(style.fontSize),
@@ -273,6 +306,7 @@ struct BoardView: View {
             NoteView(
                 note: note,
                 style: style,
+                asset: note.image.flatMap { board.assets[$0] },
                 isSelected: selection.contains(note.id),
                 isDropTarget: isDropTarget
             )
@@ -390,6 +424,13 @@ struct BoardView: View {
                 .keyboardShortcut(.delete, modifiers: [])
                 .disabled((selection.isEmpty && selectedRegion == nil) || editingID != nil)
 
+            Menu("이미지 넣기", systemImage: "photo.badge.plus") {
+                Button("사진에서 고르기", systemImage: "photo.on.rectangle") { showPhotoPicker = true }
+                Button("파일에서 가져오기", systemImage: "folder") { showImageImporter = true }
+                Button("붙여넣기", systemImage: "doc.on.clipboard") { paste() }
+            }
+            .accessibilityIdentifier("menu.image")
+
             editMenu
             arrangeMenu
 
@@ -405,6 +446,7 @@ struct BoardView: View {
                             onApplyPreset: applyPreset,
                             onSavePreset: savePreset,
                             onDeletePreset: deletePreset,
+                            onLinkStyle: applyLinkStyle,
                             onRegionColor: setRegionColor,
                             onRegionTitle: setRegionTitle,
                             onDeleteRegion: deleteSelectedRegion
@@ -454,7 +496,11 @@ struct BoardView: View {
             Divider()
             Menu("연결 모양") {
                 Button("점선") { setLinkStyle(kind: .dotted) }
+                Button("파선") { setLinkStyle(kind: .dashed) }
                 Button("실선") { setLinkStyle(kind: .solid) }
+                Divider()
+                Button("곡선으로") { applyLinkStyle(LinkStyleChange(curved: true)) }
+                Button("직선으로") { applyLinkStyle(LinkStyleChange(curved: false)) }
                 Divider()
                 Button("화살표 없음") { setLinkStyle(arrow: LinkArrow.none) }
                 Button("화살표 →") { setLinkStyle(arrow: .forward) }
@@ -510,6 +556,7 @@ struct BoardView: View {
             delete: deleteSelection,
             setLinkKind: { setLinkStyle(kind: $0) },
             setArrow: { setLinkStyle(arrow: $0) },
+            setCurved: { applyLinkStyle(LinkStyleChange(curved: $0)) },
             nudge: { nudgeSelection(dx: $0, dy: $1) },
             align: align,
             distribute: distribute,
