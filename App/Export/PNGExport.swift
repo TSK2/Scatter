@@ -23,6 +23,28 @@ enum PNGExport {
         return pngData(image)
     }
 
+    /// 벡터 PDF (한 쪽짜리, 보드 크기 그대로)
+    static func renderPDF(board: Board, height: @escaping (String) -> Double) -> Data? {
+        guard let bounds = board.contentBounds(height: height) else { return nil }
+        let origin = CGPoint(x: -bounds.x + margin, y: -bounds.y + margin)
+        let content = BoardSnapshot(board: board, height: height, origin: origin)
+            .frame(width: bounds.w + margin * 2, height: bounds.h + margin * 2)
+            .background(Color.white)
+            .environment(\.colorScheme, .light)
+
+        let data = NSMutableData()
+        ImageRenderer(content: content).render { size, draw in
+            var box = CGRect(origin: .zero, size: size)
+            guard let consumer = CGDataConsumer(data: data as CFMutableData),
+                  let pdf = CGContext(consumer: consumer, mediaBox: &box, nil) else { return }
+            pdf.beginPDFPage(nil)
+            draw(pdf)
+            pdf.endPDFPage()
+            pdf.closePDF()
+        }
+        return data.length > 0 ? data as Data : nil
+    }
+
     private static func pngData(_ image: CGImage) -> Data? {
         let data = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
@@ -63,9 +85,14 @@ private struct BoardSnapshot: View {
     }
 }
 
-/// fileExporter 로 저장할 내보내기 파일 (PNG 또는 SVG).
+extension UTType {
+    static let markdownText = UTType("net.daringfireball.markdown") ?? .plainText
+    static let opml = UTType(filenameExtension: "opml", conformingTo: .xml) ?? .xml
+}
+
+/// fileExporter 로 저장할 내보내기 파일 (PNG · SVG · PDF · Markdown · OPML).
 struct ExportFile: FileDocument {
-    static var readableContentTypes: [UTType] { [.png, .svg] }
+    static var readableContentTypes: [UTType] { [.png, .svg, .pdf, .markdownText, .opml] }
 
     var data: Data
     var contentType: UTType
