@@ -57,7 +57,7 @@ enum PNGExport {
 }
 
 /// 내보내기용 정적 보드 (제스처 없음, 줌 1).
-private struct BoardSnapshot: View {
+struct BoardSnapshot: View {
     let board: Board
     let height: (String) -> Double
     let origin: CGPoint

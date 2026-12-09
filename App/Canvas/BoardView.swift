@@ -20,6 +20,8 @@ struct BoardView: View {
     @Binding var document: ScatterDocument
     /// 파일 이름 (확장자 빼고). 화면 제목·내보내기 이름에 쓴다
     var fileName: String?
+    /// 문서 파일 위치 (미리보기 그림을 붙일 곳)
+    var fileURL: URL?
     /// 연결을 몇 번 만들어 봤는지: 처음 몇 번만 "끌어서 잇기"·"선을 누르면…" 안내를 보여 준다
     @AppStorage("scatter.linksMade") var linksMade = 0
     @Environment(\.undoManager) var undoManager
@@ -211,6 +213,13 @@ struct BoardView: View {
             .inspectorColumnWidth(min: 300, ideal: 340, max: 420)
         }
         .toolbar { toolbarContent }
+        // 보드가 바뀌고 2초 동안 조용하면 문서 목록용 미리보기 그림을 새로 그린다
+        .task(id: board.meta.updatedAt) {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            writeThumbnail()
+        }
+        .onDisappear { writeThumbnail() }
         .sheet(item: $outlinePreview) { format in
             OutlinePreview(
                 board: board,

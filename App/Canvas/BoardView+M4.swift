@@ -220,6 +220,11 @@ extension BoardView {
         isExporting = true
     }
 
+    func writeThumbnail() {
+        guard let fileURL, !board.notes.isEmpty else { return }
+        DocumentThumbnail.write(board: board, height: noteHeight, to: fileURL)
+    }
+
     func exportMarkdown(_ options: OutlineExport.Options? = nil) {
         endEditing()
         let options = options ?? OutlineExport.Options(title: documentTitle)
