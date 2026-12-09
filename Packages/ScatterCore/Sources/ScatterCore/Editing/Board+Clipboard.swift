@@ -9,11 +9,21 @@ public struct BoardClip: Codable, Equatable, Sendable {
     public var notes: [Note]
     public var links: [Link]
     public var styles: [String: NoteStyle]
+    public var assets: [String: ImageAsset]
 
-    public init(notes: [Note], links: [Link], styles: [String: NoteStyle] = [:]) {
+    public init(notes: [Note], links: [Link], styles: [String: NoteStyle] = [:], assets: [String: ImageAsset] = [:]) {
         self.notes = notes
         self.links = links
         self.styles = styles
+        self.assets = assets
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        notes = try c.decode([Note].self, forKey: .notes)
+        links = try c.decode([Link].self, forKey: .links)
+        styles = try c.decodeIfPresent([String: NoteStyle].self, forKey: .styles) ?? [:]
+        assets = try c.decodeIfPresent([String: ImageAsset].self, forKey: .assets) ?? [:]
     }
 
     /// 다른 앱에 붙여넣을 때 쓰는 일반 텍스트 (노트 사이 빈 줄)
@@ -37,10 +47,12 @@ extension Board {
         guard !picked.isEmpty else { return nil }
         let inner = links.filter { ids.contains($0.from) && ids.contains($0.to) }
         var usedStyles: [String: NoteStyle] = [:]
+        var usedAssets: [String: ImageAsset] = [:]
         for note in picked {
             if let key = note.style, let style = styles[key] { usedStyles[key] = style }
+            if let key = note.image, let asset = assets[key] { usedAssets[key] = asset }
         }
-        return BoardClip(notes: picked, links: inner, styles: usedStyles)
+        return BoardClip(notes: picked, links: inner, styles: usedStyles, assets: usedAssets)
     }
 
     /// 클립을 `offset` 만큼 옮겨 붙여넣고, 새로 생긴 노트 ID들을 돌려준다.
@@ -49,9 +61,21 @@ extension Board {
     public mutating func paste(_ clip: BoardClip, offset: Point) -> [String] {
         var idMap: [String: String] = [:]
         var newIDs: [String] = []
+        // 이미지: 같은 키에 같은 이미지가 이미 있으면 그대로, 아니면 새 키로
+        var assetMap: [String: String] = [:]
+        for (key, asset) in clip.assets {
+            if assets[key] == asset {
+                assetMap[key] = key
+            } else {
+                let newKey = assets[key] == nil ? key : ScatterID.make()
+                assets[newKey] = asset
+                assetMap[key] = newKey
+            }
+        }
         for note in clip.notes {
             var copy = note
             copy.id = ScatterID.make()
+            copy.image = note.image.flatMap { assetMap[$0] }
             copy.x = (note.x + offset.x).rounded()
             copy.y = (note.y + offset.y).rounded()
             idMap[note.id] = copy.id
@@ -82,12 +106,22 @@ extension Board {
 
     /// 선택한 노트들끼리의 연결 모양을 한꺼번에 바꾼다. 바뀐 연결 수를 돌려준다.
     @discardableResult
-    public mutating func setLinkStyle(among ids: Set<String>, kind: LinkKind? = nil, arrow: LinkArrow? = nil) -> Int {
+    public mutating func setLinkStyle(
+        among ids: Set<String>,
+        kind: LinkKind? = nil,
+        arrow: LinkArrow? = nil,
+        color: String?? = nil,
+        width: Double? = nil,
+        curved: Bool? = nil
+    ) -> Int {
         var changed = 0
         for i in links.indices where ids.contains(links[i].from) && ids.contains(links[i].to) {
             let before = links[i]
             if let kind { links[i].kind = kind }
             if let arrow { links[i].arrow = arrow }
+            if let color { links[i].color = color }
+            if let width { links[i].width = width }
+            if let curved { links[i].curved = curved }
             if links[i] != before { changed += 1 }
         }
         return changed
