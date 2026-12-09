@@ -117,7 +117,7 @@ extension BoardView {
                     if let source, board.note(id: source) != nil { board.toggleLink(between: source, and: new.id) }
                 }
             }
-        } else if isEmpty {
+        } else if isEmpty, board.note(id: id)?.image == nil {
             apply("노트 삭제") { $0.deleteNotes([id]) }
             selection.remove(id)
         } else if board.note(id: id)?.text != text {
@@ -204,6 +204,9 @@ extension BoardView {
             pasteCount += 1
             let step = Double(24 * pasteCount)
             apply("붙여넣기") { newIDs = $0.paste(clip, offset: Point(step, step)) }
+        } else if let image = content.image {
+            insertImage(image, atScreen: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2))
+            return
         } else if let text = content.text {
             let center = liveCamera.toCanvas(CGPoint(x: viewSize.width / 2, y: viewSize.height / 2), viewSize: viewSize)
             apply("붙여넣기") { if let id = $0.pasteText(text, at: center) { newIDs = [id] } }

@@ -9,6 +9,40 @@ extension BoardView {
         return board.links + [BoardLink(id: "pending", from: source, to: new.id)]
     }
 
+    // MARK: - 이미지
+
+    /// 이미지를 줄여서 `point`(화면 좌표)를 가운데로 하는 이미지 노트로 넣는다.
+    func insertImage(_ data: Data, atScreen point: CGPoint) {
+        guard let asset = ImageImport.makeAsset(from: data) else { return }
+        endEditing()
+        let w = min(240, Double(asset.width))
+        let center = liveCamera.toCanvas(point, viewSize: viewSize)
+        var newID: String?
+        apply("이미지 넣기") {
+            newID = $0.addImageNote(at: Point(center.x - w / 2, center.y - w * asset.aspect / 2), asset: asset, width: w)
+        }
+        if let newID { selection = [newID] }
+    }
+
+    // MARK: - 연결선 스타일
+
+    /// 선택한 노트들 사이 연결선의 현재 모양 (첫 연결 기준)
+    var selectedLinkSummary: LinkSummary? {
+        guard selection.count >= 2 else { return nil }
+        let inner = board.links.filter { selection.contains($0.from) && selection.contains($0.to) }
+        guard let first = inner.first else { return nil }
+        return LinkSummary(count: inner.count, kind: first.kind, arrow: first.arrow, color: first.color,
+                           width: first.lineWidth, curved: first.isCurved)
+    }
+
+    func applyLinkStyle(_ change: LinkStyleChange) {
+        let ids = selection
+        apply("연결 모양") {
+            $0.setLinkStyle(among: ids, kind: change.kind, arrow: change.arrow, color: change.color,
+                            width: change.width, curved: change.curved)
+        }
+    }
+
     // MARK: - 배경 영역
 
     /// 빈 곳 한 번 탭: 영역 안이면 그 영역을 고르고, 아니면 선택 해제.
@@ -110,7 +144,11 @@ extension BoardView {
             return .region(region)
         }
         guard let first = selection.sorted().first, let note = board.note(id: first) else { return nil }
-        return .notes(current: board.resolvedStyle(for: note), presetName: note.overrides == nil ? note.style : nil)
+        return .notes(
+            current: board.resolvedStyle(for: note),
+            presetName: note.overrides == nil ? note.style : nil,
+            links: selectedLinkSummary
+        )
     }
 
     func applyStyle(_ change: NoteStyleOverride) {
