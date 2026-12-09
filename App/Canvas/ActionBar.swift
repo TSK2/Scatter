@@ -9,8 +9,10 @@ struct ActionBar: View {
     var onNewNote: () -> Void
     var onUndo: () -> Void
     var onRedo: () -> Void
-    /// 노트를 골랐을 때만: 고른 노트를 배경 영역으로 묶기
-    var onGroup: (() -> Void)?
+    /// 고른 노트를 배경 영역으로 묶기
+    var onGroup: () -> Void
+    /// 고른 노트가 없으면 흐리게 (자리는 그대로 → 펜으로 감으로 눌러도 버튼 자리가 안 바뀜)
+    var canGroup: Bool
 
     var body: some View {
         HStack(spacing: 4) {
@@ -36,11 +38,9 @@ struct ActionBar: View {
             .accessibilityValue(connectMode ? Text("켜짐") : Text("꺼짐"))
             .accessibilityIdentifier("bar.connectMode")
 
-            if let onGroup {
-                button("배경 영역으로 묶기", caption: "영역으로 묶기", systemImage: "square.dashed.inset.filled",
-                       id: "bar.group", action: onGroup)
-                    .transition(.scale.combined(with: .opacity))
-            }
+            button("영역으로 묶기", caption: "영역으로 묶기", systemImage: "square.dashed.inset.filled",
+                   id: "bar.group", action: onGroup)
+                .disabled(!canGroup)
 
             Divider().frame(height: 24)
 
@@ -52,7 +52,7 @@ struct ActionBar: View {
         .padding(.vertical, 2)
         .background(.regularMaterial, in: Capsule())
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
-        .animation(.snappy, value: onGroup != nil)
+
     }
 
     /// 아이콘 + 아래 작은 이름 (아이콘만으로는 뜻을 모른다는 사용자 테스트 결과)
