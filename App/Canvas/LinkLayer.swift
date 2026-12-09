@@ -5,6 +5,7 @@ import SwiftUI
 typealias BoardLink = ScatterCore.Link
 
 /// 모든 연결선을 Canvas 하나에 그린다 (선마다 뷰를 만들지 않음 → 가벼움).
+/// 점선·파선·실선, 색, 굵기, 곡선, 화살표를 지원한다.
 struct LinkLayer: View {
     let links: [BoardLink]
     /// 노트 ID → 화면 좌표 사각형
@@ -13,25 +14,38 @@ struct LinkLayer: View {
 
     var body: some View {
         Canvas { ctx, _ in
-            let color = GraphicsContext.Shading.color(.secondary)
-            let width = max(1, 1.5 * zoom)
-
             for link in links {
                 guard let a = screenRects[link.from], let b = screenRects[link.to],
                       let seg = LinkGeometry.segment(from: a.rect, to: b.rect)
                 else { continue }
 
+                let color = GraphicsContext.Shading.color(Color(hex: link.color ?? "") ?? .secondary)
+                let width = max(0.75, CGFloat(link.lineWidth) * zoom)
+                let dash: [CGFloat] = switch link.kind {
+                case .dotted: [0.1, width * 2.7]
+                case .dashed: [width * 4, width * 3]
+                case .solid: []
+                }
+
                 var line = Path()
                 line.move(to: seg.start.cg)
-                line.addLine(to: seg.end.cg)
-                let dash: [CGFloat] = link.kind == .dotted ? [0.1, 4 * max(zoom, 0.5)] : []
+                // 화살촉 방향: 곡선이면 조절점에서 끝점으로 향한다
+                var tailForEnd = seg.start, tailForStart = seg.end
+                if link.isCurved {
+                    let c = LinkGeometry.curveControl(start: seg.start, end: seg.end)
+                    line.addQuadCurve(to: seg.end.cg, control: c.cg)
+                    tailForEnd = c
+                    tailForStart = c
+                } else {
+                    line.addLine(to: seg.end.cg)
+                }
                 ctx.stroke(line, with: color, style: StrokeStyle(lineWidth: width, lineCap: .round, dash: dash))
 
                 if link.arrow == .forward || link.arrow == .both {
-                    drawArrow(ctx, tip: seg.end, tail: seg.start, color: color, width: width)
+                    drawArrow(ctx, tip: seg.end, tail: tailForEnd, color: color, width: width)
                 }
                 if link.arrow == .backward || link.arrow == .both {
-                    drawArrow(ctx, tip: seg.start, tail: seg.end, color: color, width: width)
+                    drawArrow(ctx, tip: seg.start, tail: tailForStart, color: color, width: width)
                 }
             }
         }
@@ -40,7 +54,8 @@ struct LinkLayer: View {
     private func drawArrow(
         _ ctx: GraphicsContext, tip: Point, tail: Point, color: GraphicsContext.Shading, width: CGFloat
     ) {
-        let (l, r) = LinkGeometry.arrowHead(tip: tip, from: tail, length: 9 * max(zoom, 0.5))
+        let length = max(9 * max(zoom, 0.5), width * 4)
+        let (l, r) = LinkGeometry.arrowHead(tip: tip, from: tail, length: length)
         var head = Path()
         head.move(to: l.cg)
         head.addLine(to: tip.cg)
