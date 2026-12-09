@@ -5,6 +5,8 @@ public struct IntegrityReport: Equatable, Sendable {
     public var removedSelfLinks = 0
     public var removedDuplicateLinks = 0
     public var clampedNoteWidths = 0
+    public var removedMissingImages = 0
+    public var removedUnusedAssets = 0
 
     public init() {}
 
@@ -32,6 +34,15 @@ extension Board {
             notes[i].w = Note.minWidth
             report.clampedNoteWidths += 1
         }
+
+        // 없는 이미지를 가리키는 노트는 이미지 표시만 지운다 (글자는 남김)
+        for i in notes.indices {
+            if let key = notes[i].image, assets[key] == nil {
+                notes[i].image = nil
+                report.removedMissingImages += 1
+            }
+        }
+        report.removedUnusedAssets = pruneAssets()
 
         var seenPairs = Set<Link.EndpointKey>()
         var kept: [Link] = []

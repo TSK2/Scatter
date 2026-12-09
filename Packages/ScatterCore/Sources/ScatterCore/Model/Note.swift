@@ -15,6 +15,8 @@ public struct Note: Codable, Equatable, Hashable, Identifiable, Sendable {
     /// `Board.styles` 의 키
     public var style: String?
     public var overrides: NoteStyleOverride?
+    /// 이미지 노트면 `Board.assets` 의 키 (글자는 이미지 아래 설명으로 표시)
+    public var image: String?
 
     public init(
         id: String = ScatterID.make(),
@@ -23,7 +25,8 @@ public struct Note: Codable, Equatable, Hashable, Identifiable, Sendable {
         w: Double = Note.defaultWidth,
         text: String = "",
         style: String? = nil,
-        overrides: NoteStyleOverride? = nil
+        overrides: NoteStyleOverride? = nil,
+        image: String? = nil
     ) {
         self.id = id
         self.x = x
@@ -32,5 +35,6 @@ public struct Note: Codable, Equatable, Hashable, Identifiable, Sendable {
         self.text = text
         self.style = style
         self.overrides = overrides
+        self.image = image
     }
 }

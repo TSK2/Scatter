@@ -37,6 +37,8 @@ public struct Board: Codable, Equatable, Sendable {
     public var notes: [Note]
     public var links: [Link]
     public var regions: [Region]
+    /// 이미지 노트가 쓰는 이미지 (키 = ImageAsset ID)
+    public var assets: [String: ImageAsset]
 
     public init(
         title: String = "제목 없음",
@@ -45,7 +47,8 @@ public struct Board: Codable, Equatable, Sendable {
         styles: [String: NoteStyle] = [:],
         notes: [Note] = [],
         links: [Link] = [],
-        regions: [Region] = []
+        regions: [Region] = [],
+        assets: [String: ImageAsset] = [:]
     ) {
         format = Board.formatName
         version = Board.currentVersion
@@ -55,6 +58,11 @@ public struct Board: Codable, Equatable, Sendable {
         self.notes = notes
         self.links = links
         self.regions = regions
+        self.assets = assets
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case format, version, meta, settings, styles, notes, links, regions, assets
     }
 
     // 필수가 아닌 항목은 파일에 없어도 열 수 있게 한다.
@@ -68,6 +76,21 @@ public struct Board: Codable, Equatable, Sendable {
         notes = try c.decodeIfPresent([Note].self, forKey: .notes) ?? []
         links = try c.decodeIfPresent([Link].self, forKey: .links) ?? []
         regions = try c.decodeIfPresent([Region].self, forKey: .regions) ?? []
+        assets = try c.decodeIfPresent([String: ImageAsset].self, forKey: .assets) ?? [:]
+    }
+
+    // 이미지가 없으면 "assets" 키를 아예 쓰지 않는다 (예전 파일과 똑같은 모양 유지)
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(format, forKey: .format)
+        try c.encode(version, forKey: .version)
+        try c.encode(meta, forKey: .meta)
+        try c.encode(settings, forKey: .settings)
+        try c.encode(styles, forKey: .styles)
+        try c.encode(notes, forKey: .notes)
+        try c.encode(links, forKey: .links)
+        try c.encode(regions, forKey: .regions)
+        if !assets.isEmpty { try c.encode(assets, forKey: .assets) }
     }
 
     // MARK: - 조회

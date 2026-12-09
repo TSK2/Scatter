@@ -23,6 +23,30 @@ extension Board {
         return id
     }
 
+    /// 이미지 노트를 만든다. 너비는 이미지 비율을 유지하며 `width` 로 맞춘다.
+    @discardableResult
+    public mutating func addImageNote(
+        at p: Point,
+        asset: ImageAsset,
+        width: Double = 240,
+        id: String = ScatterID.make()
+    ) -> String {
+        let key = ScatterID.make()
+        assets[key] = asset
+        let w = min(width, Double(asset.width))
+        notes.append(Note(id: id, x: p.x.rounded(), y: p.y.rounded(), w: max(w.rounded(), Note.minWidth), image: key))
+        return id
+    }
+
+    /// 어떤 노트도 쓰지 않는 이미지를 지우고, 지운 개수를 돌려준다.
+    @discardableResult
+    public mutating func pruneAssets() -> Int {
+        let used = Set(notes.compactMap(\.image))
+        let unused = assets.keys.filter { !used.contains($0) }
+        for key in unused { assets[key] = nil }
+        return unused.count
+    }
+
     public mutating func setText(_ text: String, of id: String) {
         guard let i = notes.firstIndex(where: { $0.id == id }) else { return }
         notes[i].text = text
