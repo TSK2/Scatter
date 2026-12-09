@@ -4,99 +4,336 @@
   "title": "Scatter Board",
   "description": ".scatter 파일 포맷 v1. 사람이 읽는 명세는 docs/05-data-model.md",
   "type": "object",
-  "required": ["format", "version", "meta"],
+  "required": [
+    "format",
+    "version",
+    "meta"
+  ],
   "properties": {
-    "format": { "const": "scatter" },
-    "version": { "type": "integer", "minimum": 1 },
+    "format": {
+      "const": "scatter"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
     "meta": {
       "type": "object",
-      "required": ["title", "createdAt", "updatedAt"],
+      "required": [
+        "title",
+        "createdAt",
+        "updatedAt"
+      ],
       "properties": {
-        "title": { "type": "string" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "title": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
       }
     },
     "settings": {
       "type": "object",
       "properties": {
-        "gridSnap": { "type": "boolean", "default": false },
-        "theme": { "enum": ["light", "dark"] }
+        "gridSnap": {
+          "type": "boolean",
+          "default": false
+        },
+        "theme": {
+          "enum": [
+            "light",
+            "dark"
+          ]
+        }
       }
     },
     "styles": {
       "type": "object",
-      "additionalProperties": { "$ref": "#/$defs/noteStyle" }
+      "additionalProperties": {
+        "$ref": "#/$defs/noteStyle"
+      }
     },
-    "notes": { "type": "array", "items": { "$ref": "#/$defs/note" } },
-    "links": { "type": "array", "items": { "$ref": "#/$defs/link" } },
-    "regions": { "type": "array", "items": { "$ref": "#/$defs/region" } }
+    "notes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/note"
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/link"
+      }
+    },
+    "regions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/region"
+      }
+    },
+    "assets": {
+      "type": "object",
+      "description": "이미지 노트가 쓰는 그림. 비어 있으면 키를 생략",
+      "additionalProperties": {
+        "$ref": "#/$defs/imageAsset"
+      }
+    }
   },
   "$defs": {
-    "id": { "type": "string", "minLength": 1 },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
     "color": {
       "description": "#RRGGBB, #RRGGBBAA, 또는 빈 문자열(시스템 기본 색)",
       "type": "string",
       "pattern": "^(#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?)?$"
     },
-    "border": { "enum": ["none", "square", "rounded", "cloud"] },
+    "border": {
+      "enum": [
+        "none",
+        "square",
+        "rounded",
+        "ellipse",
+        "cloud",
+        "sticky",
+        "dashed"
+      ]
+    },
     "noteStyle": {
       "type": "object",
-      "required": ["fill", "stroke", "textColor", "border", "fontSize"],
+      "required": [
+        "fill",
+        "stroke",
+        "textColor",
+        "border",
+        "fontSize"
+      ],
       "properties": {
-        "fill": { "$ref": "#/$defs/color" },
-        "stroke": { "$ref": "#/$defs/color" },
-        "textColor": { "$ref": "#/$defs/color" },
-        "border": { "$ref": "#/$defs/border" },
-        "fontSize": { "type": "number", "exclusiveMinimum": 0 }
+        "fill": {
+          "$ref": "#/$defs/color"
+        },
+        "stroke": {
+          "$ref": "#/$defs/color"
+        },
+        "textColor": {
+          "$ref": "#/$defs/color"
+        },
+        "border": {
+          "$ref": "#/$defs/border"
+        },
+        "fontSize": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "align": {
+          "$ref": "#/$defs/align",
+          "default": "leading"
+        },
+        "borderWidth": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        }
       }
     },
     "noteStyleOverride": {
       "type": "object",
       "properties": {
-        "fill": { "$ref": "#/$defs/color" },
-        "stroke": { "$ref": "#/$defs/color" },
-        "textColor": { "$ref": "#/$defs/color" },
-        "border": { "$ref": "#/$defs/border" },
-        "fontSize": { "type": "number", "exclusiveMinimum": 0 }
+        "fill": {
+          "$ref": "#/$defs/color"
+        },
+        "stroke": {
+          "$ref": "#/$defs/color"
+        },
+        "textColor": {
+          "$ref": "#/$defs/color"
+        },
+        "border": {
+          "$ref": "#/$defs/border"
+        },
+        "fontSize": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "align": {
+          "$ref": "#/$defs/align",
+          "default": "leading"
+        },
+        "borderWidth": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        }
       }
     },
     "note": {
       "type": "object",
-      "required": ["id", "x", "y", "w", "text"],
+      "required": [
+        "id",
+        "x",
+        "y",
+        "w",
+        "text"
+      ],
       "properties": {
-        "id": { "$ref": "#/$defs/id" },
-        "x": { "type": "number" },
-        "y": { "type": "number" },
-        "w": { "type": "number", "minimum": 40 },
-        "text": { "type": "string", "description": "**굵게** *기울임* ~~취소선~~" },
-        "style": { "type": "string" },
-        "overrides": { "$ref": "#/$defs/noteStyleOverride" }
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number",
+          "minimum": 40
+        },
+        "text": {
+          "type": "string",
+          "description": "**굵게** *기울임* ~~취소선~~"
+        },
+        "style": {
+          "type": "string"
+        },
+        "overrides": {
+          "$ref": "#/$defs/noteStyleOverride"
+        },
+        "image": {
+          "type": "string",
+          "description": "assets 의 키. 이미지 노트는 text 가 비어 있어도 된다"
+        }
       }
     },
     "link": {
       "type": "object",
-      "required": ["id", "from", "to", "kind", "arrow"],
+      "required": [
+        "id",
+        "from",
+        "to",
+        "kind",
+        "arrow"
+      ],
       "properties": {
-        "id": { "$ref": "#/$defs/id" },
-        "from": { "$ref": "#/$defs/id" },
-        "to": { "$ref": "#/$defs/id" },
-        "kind": { "enum": ["dotted", "solid"] },
-        "arrow": { "enum": ["none", "forward", "backward", "both"] },
-        "label": { "type": "string" }
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "from": {
+          "$ref": "#/$defs/id"
+        },
+        "to": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "enum": [
+            "dotted",
+            "dashed",
+            "solid"
+          ]
+        },
+        "arrow": {
+          "enum": [
+            "none",
+            "forward",
+            "backward",
+            "both"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1.5
+        },
+        "curved": {
+          "type": "boolean",
+          "default": false
+        }
       }
     },
     "region": {
       "type": "object",
-      "required": ["id", "x", "y", "w", "h", "color"],
+      "required": [
+        "id",
+        "x",
+        "y",
+        "w",
+        "h",
+        "color"
+      ],
       "properties": {
-        "id": { "$ref": "#/$defs/id" },
-        "x": { "type": "number" },
-        "y": { "type": "number" },
-        "w": { "type": "number", "minimum": 0 },
-        "h": { "type": "number", "minimum": 0 },
-        "color": { "$ref": "#/$defs/color" },
-        "title": { "type": "string" }
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "title": {
+          "type": "string"
+        }
+      }
+    },
+    "align": {
+      "enum": [
+        "leading",
+        "center",
+        "trailing"
+      ]
+    },
+    "imageAsset": {
+      "type": "object",
+      "required": [
+        "type",
+        "width",
+        "height",
+        "data"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "jpeg",
+            "png"
+          ]
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "data": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "description": "긴 변 2048px 이하로 줄인 그림"
+        }
       }
     }
   }
