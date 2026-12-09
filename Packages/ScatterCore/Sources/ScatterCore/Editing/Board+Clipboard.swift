@@ -114,8 +114,22 @@ extension Board {
         width: Double? = nil,
         curved: Bool? = nil
     ) -> Int {
+        let targets = Set(links.filter { ids.contains($0.from) && ids.contains($0.to) }.map(\.id))
+        return setLinkStyle(linkIDs: targets, kind: kind, arrow: arrow, color: color, width: width, curved: curved)
+    }
+
+    /// 연결선을 ID로 골라 모양을 바꾼다 (선 하나를 탭해서 고친 경우). 바뀐 연결 수를 돌려준다.
+    @discardableResult
+    public mutating func setLinkStyle(
+        linkIDs: Set<String>,
+        kind: LinkKind? = nil,
+        arrow: LinkArrow? = nil,
+        color: String?? = nil,
+        width: Double? = nil,
+        curved: Bool? = nil
+    ) -> Int {
         var changed = 0
-        for i in links.indices where ids.contains(links[i].from) && ids.contains(links[i].to) {
+        for i in links.indices where linkIDs.contains(links[i].id) {
             let before = links[i]
             if let kind { links[i].kind = kind }
             if let arrow { links[i].arrow = arrow }
@@ -125,6 +139,14 @@ extension Board {
             if links[i] != before { changed += 1 }
         }
         return changed
+    }
+
+    /// 연결선 하나 지우기 (노트는 그대로)
+    @discardableResult
+    public mutating func deleteLink(id: String) -> Bool {
+        guard let i = links.firstIndex(where: { $0.id == id }) else { return false }
+        links.remove(at: i)
+        return true
     }
 
     /// 선택한 노트들끼리의 연결 수
