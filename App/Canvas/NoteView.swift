@@ -11,6 +11,8 @@ struct NoteChrome<Content: View>: View {
     var isDropTarget = false
     /// 글자 칸을 그릴지 (이미지 노트에서 글자가 없으면 이미지만)
     var showsText = true
+    /// 화면에서만: 테두리·배경이 없는 기본 노트에 옅은 바탕을 깔아 "노트"인 게 보이게 (내보내기에는 안 그림)
+    var plainHint = false
     @ViewBuilder let content: () -> Content
 
     /// 타원·구름은 가장자리가 둥글어서 글자를 안쪽으로 더 들인다
@@ -59,6 +61,11 @@ struct NoteChrome<Content: View>: View {
         }
         .frame(width: CGFloat(width), alignment: Alignment(horizontal: hAlign, vertical: .top))
         .background {
+            if plainHint, style.border == .none, Color.isLight(hex: style.fill) == nil {
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.07))
+            }
+        }
+        .background {
             shape.fill(fillColor)
                 .shadow(color: style.border == .sticky ? .black.opacity(0.22) : .clear, radius: 3, x: 1, y: 2)
         }
@@ -81,6 +88,7 @@ struct NoteView: View {
     var asset: ImageAsset?
     var isSelected = false
     var isDropTarget = false
+    var plainHint = false
 
     var body: some View {
         let image = note.image.flatMap { key in asset.flatMap { ImageCache.shared.image(key: key, asset: $0) } }
@@ -90,7 +98,8 @@ struct NoteView: View {
             image: image,
             isSelected: isSelected,
             isDropTarget: isDropTarget,
-            showsText: image == nil || !note.text.isEmpty
+            showsText: image == nil || !note.text.isEmpty,
+            plainHint: plainHint
         ) {
             Text(NoteMarkup.attributed(note.text))
         }

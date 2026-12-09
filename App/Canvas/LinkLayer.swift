@@ -22,7 +22,7 @@ struct LinkLayer: View {
                 else { continue }
 
                 // 기본 색은 글자색 기준 반투명 → 다크 모드에서도 잘 보인다 (사용자 테스트: 점선이 흐림)
-                let color = GraphicsContext.Shading.color(Color(hex: link.color ?? "") ?? Color.primary.opacity(0.55))
+                let color = GraphicsContext.Shading.color(Color(hex: link.color ?? "") ?? Color.primary.opacity(0.7))
                 var width = max(0.75, CGFloat(link.lineWidth) * zoom)
                 // 점선은 점 지름이 곧 굵기라 너무 작아지지 않게
                 if link.kind == .dotted { width = max(width, 2 * min(zoom, 1)) }
