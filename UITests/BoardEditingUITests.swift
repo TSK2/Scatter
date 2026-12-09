@@ -293,7 +293,7 @@ final class BoardEditingUITests: XCTestCase {
         makeNotes(app, [("styled", CGVector(dx: 0.3, dy: 0.25))])
         app.staticTexts["styled"].tap()
 
-        app.buttons["button.style"].tap()
+        openStylePanel(app)
         XCTAssertTrue(app.descendants(matching: .any)["panel.style"].waitForExistence(timeout: 2), "스타일 패널이 열려야 함")
         let swatch = app.buttons["swatch.#FFF6D5"].firstMatch
         scrollPanel(app, to: swatch)
@@ -460,7 +460,7 @@ final class BoardEditingUITests: XCTestCase {
         let app = launchWithNewBoard()
         makeNotes(app, [("shape", CGVector(dx: 0.3, dy: 0.25))])
         app.staticTexts["shape"].tap()
-        app.buttons["button.style"].tap()
+        openStylePanel(app)
 
         let cloud = app.buttons["shape.cloud"].firstMatch
         XCTAssertTrue(cloud.waitForExistence(timeout: 2), "모양 고르기 칸이 있어야 함")
@@ -479,7 +479,7 @@ final class BoardEditingUITests: XCTestCase {
         let app = launchWithNewBoard()
         makeNotes(app, [("quick", CGVector(dx: 0.3, dy: 0.25))])
         app.staticTexts["quick"].tap()
-        app.buttons["button.style"].tap()
+        openStylePanel(app)
 
         let title = app.buttons["quick.title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 2), "빠른 스타일이 있어야 함")
@@ -498,7 +498,7 @@ final class BoardEditingUITests: XCTestCase {
         XCTAssertTrue(waitFor(app, "line=dotted,straight,1.5"))
 
         selectAll(app)
-        app.buttons["button.style"].tap()
+        openStylePanel(app)
         XCTAssertTrue(app.descendants(matching: .any)["panel.style"].waitForExistence(timeout: 2))
         let kind = app.descendants(matching: .any)["line.kind"].firstMatch
         scrollPanel(app, to: kind)
@@ -515,6 +515,99 @@ final class BoardEditingUITests: XCTestCase {
         scrollPanel(app, to: curved)
         curved.switches.firstMatch.exists ? curved.switches.firstMatch.tap() : curved.tap()
         XCTAssertTrue(waitFor(app, "line=dashed,curved,3.0"), "곡선: \(debugInfo(app))")
+    }
+
+    @MainActor
+    private func openStylePanel(_ app: XCUIApplication) {
+        let panel = app.descendants(matching: .any)["panel.style"].firstMatch
+        if !debugInfo(app).contains("panel=true") { app.buttons["button.style"].firstMatch.tap() }
+        XCTAssertTrue(waitFor(app, "panel=true"), "스타일 패널 열기: \(debugInfo(app))")
+        _ = panel.waitForExistence(timeout: 2)
+    }
+
+    @MainActor
+    private func closeStylePanel(_ app: XCUIApplication) {
+        if debugInfo(app).contains("panel=true") { app.buttons["button.style"].firstMatch.tap() }
+        _ = waitFor(app, "panel=false")
+    }
+
+    /// 두 노트 사이 연결선의 가운데를 누른다
+    @MainActor
+    private func tapLink(_ app: XCUIApplication, _ a: String, _ b: String) {
+        let fa = frame(app, a), fb = frame(app, b)
+        let mid = CGVector(dx: (fa.midX + fb.midX) / 2, dy: (fa.midY + fb.midY) / 2)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(mid).tap()
+    }
+
+    @MainActor
+    func test선을_누르면_연결선_막대로_하나만_바꾸고_지운다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("lbA", CGVector(dx: 0.15, dy: 0.22)), ("lbB", CGVector(dx: 0.6, dy: 0.22))])
+        app.staticTexts["lbA"].press(forDuration: 0.2, thenDragTo: app.staticTexts["lbB"])
+        XCTAssertTrue(waitFor(app, "links=1"), "먼저 연결: \(debugInfo(app))")
+        XCTAssertTrue(app.descendants(matching: .any)["toast"].waitForExistence(timeout: 2), "연결됐다는 알림")
+
+        tapLink(app, "lbA", "lbB")
+        XCTAssertTrue(waitFor(app, "selLink=true"), "선을 누르면 골라짐: \(debugInfo(app))")
+        XCTAssertTrue(app.descendants(matching: .any)["linkbar"].waitForExistence(timeout: 2), "연결선 막대")
+
+        app.buttons["linkbar.kind.solid"].firstMatch.tap()
+        XCTAssertTrue(waitFor(app, "line=solid"), "실선: \(debugInfo(app))")
+        app.buttons["linkbar.width.30"].firstMatch.tap()
+        XCTAssertTrue(waitFor(app, "line=solid,straight,3.0"), "굵게: \(debugInfo(app))")
+        app.buttons["linkbar.curved"].firstMatch.tap()
+        XCTAssertTrue(waitFor(app, "line=solid,curved,3.0"), "곡선: \(debugInfo(app))")
+
+        app.buttons["linkbar.delete"].firstMatch.tap()
+        XCTAssertTrue(waitFor(app, "links=0") && waitFor(app, "selLink=false"), "선 삭제: \(debugInfo(app))")
+        XCTAssertTrue(waitFor(app, "notes=2"), "노트는 남음")
+        app.buttons["bar.undo"].tap()
+        XCTAssertTrue(waitFor(app, "links=1"), "실행 취소로 선이 돌아옴: \(debugInfo(app))")
+    }
+
+    @MainActor
+    func test빈곳을_누르면_연결선_선택이_풀린다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("ufA", CGVector(dx: 0.15, dy: 0.22)), ("ufB", CGVector(dx: 0.6, dy: 0.22))])
+        app.staticTexts["ufA"].press(forDuration: 0.2, thenDragTo: app.staticTexts["ufB"])
+        XCTAssertTrue(waitFor(app, "links=1"))
+        tapLink(app, "ufA", "ufB")
+        XCTAssertTrue(waitFor(app, "selLink=true"))
+        tapEmpty(app)
+        XCTAssertTrue(waitFor(app, "selLink=false"), "빈 곳 탭으로 해제: \(debugInfo(app))")
+        XCTAssertTrue(waitFor(app, "notes=2"), "한 번 탭은 새 노트를 만들지 않음")
+    }
+
+    @MainActor
+    func test선택_모드에서_노트를_차례로_누르면_여러_개가_골라진다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("smA", CGVector(dx: 0.15, dy: 0.2)), ("smB", CGVector(dx: 0.55, dy: 0.3))])
+        app.buttons["bar.selectMode"].tap()
+        app.staticTexts["smA"].tap()
+        app.staticTexts["smB"].tap()
+        app.buttons["삭제"].firstMatch.tap()
+        XCTAssertTrue(waitFor(app, "notes=0"), "둘 다 지워져야 함: \(debugInfo(app))")
+    }
+
+    @MainActor
+    func test스타일_패널은_오른쪽에_붙어_노트를_가리지_않는다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("side", CGVector(dx: 0.25, dy: 0.25))])
+        app.staticTexts["side"].tap()
+        let before = frame(app, "side")
+        openStylePanel(app)
+        let panel = app.descendants(matching: .any)["panel.style"].firstMatch
+        XCTAssertTrue(panel.exists)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6)) // 패널 열리는 애니메이션
+        let note = frame(app, "side")
+        XCTAssertEqual(note.minX, before.minX, accuracy: 3, "패널이 열려도 노트가 옆으로 밀리지 않음")
+        XCTAssertGreaterThan(panel.frame.minX, note.maxX, "패널이 노트 오른쪽에 있어야 함")
+        XCTAssertTrue(app.staticTexts["side"].isHittable, "노트를 계속 누를 수 있어야 함")
+        // 패널을 연 채로 다른 노트를 골라도 패널이 그 노트를 따라간다
+        app.buttons["quick.memo"].firstMatch.tap()
+        XCTAssertTrue(waitFor(app, "border=sticky"), "\(debugInfo(app))")
+        closeStylePanel(app)
+        XCTAssertTrue(waitFor(app, "panel=false"), "다시 누르면 닫힘")
     }
 
     // MARK: - 화면 투어 (사용자 테스트용 스크린샷; SCATTER_TOUR=1 일 때만)
@@ -537,10 +630,12 @@ final class BoardEditingUITests: XCTestCase {
     @MainActor
     private func quick(_ app: XCUIApplication, _ text: String, _ style: String) {
         app.staticTexts[text].firstMatch.tap()
-        app.buttons["button.style"].tap()
+        openStylePanel(app)
         let b = app.buttons["quick.\(style)"].firstMatch
-        if b.waitForExistence(timeout: 2) { b.tap() }
-        closePopover(app)
+        guard b.waitForExistence(timeout: 2) else { return }
+        for _ in 0..<10 where !b.isHittable { RunLoop.current.run(until: Date().addingTimeInterval(0.3)) }
+        b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        closeStylePanel(app) // 열어 두면 보드가 좁아져 오른쪽 노트를 가린다
     }
 
     @MainActor
@@ -567,21 +662,23 @@ final class BoardEditingUITests: XCTestCase {
         quick(app, "질문: 분량은 몇 쪽?", "question")
         quick(app, "금요일 마감", "memo")
         quick(app, "초안 쓰기", "todo")
+        closeStylePanel(app)
+        tapEmpty(app)
         shot("03-빠른-스타일-적용")
 
         // 스타일 패널 (노트 하나)
         app.staticTexts["자료 조사"].firstMatch.tap()
-        app.buttons["button.style"].tap()
+        openStylePanel(app)
         _ = app.descendants(matching: .any)["panel.style"].waitForExistence(timeout: 2)
         shot("04-스타일-패널-위")
         app.descendants(matching: .any)["panel.style"].firstMatch.swipeUp()
         shot("05-스타일-패널-아래")
-        closePopover(app)
+        closeStylePanel(app)
 
         // 연결선 설정 (두 노트 선택)
         tapEmpty(app)
         selectAll(app)
-        app.buttons["button.style"].tap()
+        openStylePanel(app)
         let kind = app.descendants(matching: .any)["line.kind"].firstMatch
         scrollPanel(app, to: kind)
         if kind.exists { kind.buttons["파선"].tap() }
@@ -589,7 +686,7 @@ final class BoardEditingUITests: XCTestCase {
         scrollPanel(app, to: curved)
         if curved.exists { curved.tap() }
         shot("06-연결선-설정")
-        closePopover(app)
+        closeStylePanel(app)
         tapEmpty(app)
 
         // 이미지 넣기
@@ -599,6 +696,11 @@ final class BoardEditingUITests: XCTestCase {
         _ = waitFor(app, "images=1", timeout: 5)
         tapEmpty(app)
         shot("08-이미지-노트")
+
+        // 연결선 하나 누르기 → 연결선 막대
+        tapLink(app, "금요일 마감", "초안 쓰기")
+        shot("08b-연결선-막대")
+        app.buttons["linkbar.close"].firstMatch.tap()
 
         // 연결 그리기 모드
         app.buttons["bar.connectMode"].tap()
@@ -733,6 +835,10 @@ final class BoardEditingUITests: XCTestCase {
         // 보드 화면(툴바의 새 노트 버튼)이 뜰 때까지 대기
         XCTAssertTrue(board.waitForExistence(timeout: 5), "보드 화면이 열려야 함:\n\(app.debugDescription)")
         sleep(1) // 문서 화면 전환 애니메이션
+        // 스타일 패널(옆 칸)은 앱을 다시 켜도 열린 채로 복원된다 → 테스트마다 닫고 시작
+        if app.staticTexts["debug.undo"].firstMatch.label.contains("panel=true") {
+            app.buttons["button.style"].firstMatch.tap()
+        }
 
         // 테스트가 끝나면 이 테스트가 만든 문서를 문서 선택 화면에서 지운다 (최근 삭제된 항목으로 이동)
         let title = app.navigationBars.firstMatch.identifier
