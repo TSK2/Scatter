@@ -331,10 +331,24 @@ extension BoardView {
             result = $0.toggleLink(between: a, and: b, kind: arrow ? .solid : .dotted, arrow: arrow ? .forward : .none)
         }
         switch result {
-        case .added: showToast("연결했어요", systemImage: "link")
+        case .added:
+            linksMade += 1
+            if linksMade <= 3 {
+                showToast("연결했어요 · 선을 누르면 모양을 바꿀 수 있어요", systemImage: "link")
+            } else {
+                showToast("연결했어요", systemImage: "link")
+            }
         case .removed: showToast("연결을 끊었어요", systemImage: "link.badge.plus")
         case .unchanged: break
         }
+    }
+
+    /// 옆 패널이 열려 화면이 좁아졌을 때 고른 노트가 가려지면 보이는 곳으로 옮긴다
+    func keepSelectionVisible() {
+        guard showStylePanel, let id = selection.first, let r = screenRects(liveCamera)[id] else { return }
+        let overflow = r.maxX - (viewSize.width - 24)
+        guard overflow > 0 else { return }
+        withAnimation(.snappy) { camera.pan.width -= min(overflow, max(0, r.minX - 24)) }
     }
 
     func zoomToActualSize() {

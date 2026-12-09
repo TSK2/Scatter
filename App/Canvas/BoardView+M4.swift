@@ -109,10 +109,12 @@ extension BoardView {
         guard !selection.isEmpty else { return }
         let ids = selection
         var newID: String?
-        apply("배경 영역 만들기") { newID = $0.addRegion(around: ids, title: nil, height: noteHeight) }
+        apply("영역으로 묶기") { newID = $0.addRegion(around: ids, title: nil, height: noteHeight) }
         if let newID {
             selection = []
             selectedRegion = newID
+            // 바로 이름을 붙일 수 있게 옆 패널(영역 제목 칸)을 연다
+            showStylePanel = true
         }
     }
 
@@ -130,7 +132,7 @@ extension BoardView {
 
     func stackSelection() {
         let ids = selection
-        apply("쌓기") { $0.stack(ids, height: noteHeight) }
+        apply("세로로 붙여 쌓기") { $0.stack(ids, height: noteHeight) }
     }
 
     func toggleGrid() {
@@ -218,15 +220,17 @@ extension BoardView {
         isExporting = true
     }
 
-    func exportMarkdown() {
+    func exportMarkdown(_ options: OutlineExport.Options? = nil) {
         endEditing()
-        exportFile = ExportFile(data: Data(OutlineExport.markdown(board).utf8), contentType: .markdownText)
+        let options = options ?? OutlineExport.Options(title: documentTitle)
+        exportFile = ExportFile(data: Data(OutlineExport.markdown(board, options: options).utf8), contentType: .markdownText)
         isExporting = true
     }
 
-    func exportOPML() {
+    func exportOPML(_ options: OutlineExport.Options? = nil) {
         endEditing()
-        exportFile = ExportFile(data: Data(OutlineExport.opml(board).utf8), contentType: .opml)
+        let options = options ?? OutlineExport.Options(title: documentTitle)
+        exportFile = ExportFile(data: Data(OutlineExport.opml(board, options: options).utf8), contentType: .opml)
         isExporting = true
     }
 }
