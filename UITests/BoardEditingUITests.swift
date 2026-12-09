@@ -262,7 +262,7 @@ final class BoardEditingUITests: XCTestCase {
         XCTAssertEqual(frame(app, "left1").minX, frame(app, "left2").minX, accuracy: 2, "왼쪽 정렬")
 
         app.descendants(matching: .any)["menu.arrange"].firstMatch.tap()
-        app.buttons["쌓기"].tap()
+        app.buttons["세로로 붙여 쌓기"].tap()
         let a = frame(app, "left1"), b = frame(app, "left2")
         XCTAssertGreaterThan(b.minY, a.maxY - 2, "두 번째 노트가 첫 노트 바로 아래")
         XCTAssertLessThan(b.minY - a.maxY, 40, "붙어서 쌓임")
@@ -275,9 +275,10 @@ final class BoardEditingUITests: XCTestCase {
         app.staticTexts["inside"].tap()
 
         app.descendants(matching: .any)["menu.arrange"].firstMatch.tap()
-        app.buttons["배경 영역 만들기"].tap()
+        app.buttons["영역으로 묶기"].firstMatch.tap()
         let region = app.descendants(matching: .any).matching(identifier: "region").firstMatch
         XCTAssertTrue(region.waitForExistence(timeout: 2), "배경 영역이 생겨야 함")
+        closeStylePanel(app) // 묶으면 이름 붙이기 패널이 열린다
 
         let before = frame(app, "inside")
         let corner = region.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.1))
@@ -325,10 +326,10 @@ final class BoardEditingUITests: XCTestCase {
         let app = launchWithNewBoard()
         makeNotes(app, [("export", CGVector(dx: 0.3, dy: 0.25))])
         app.buttons["내보내기"].firstMatch.tap()
-        for name in ["PNG 이미지", "SVG 벡터", "PDF 문서", "Markdown 개요…", "OPML 개요…"] {
+        for name in ["PNG 이미지", "SVG 벡터", "PDF 문서", "목차로 (Markdown)…", "목차로 (OPML)…"] {
             XCTAssertTrue(app.buttons[name].waitForExistence(timeout: 2), "\(name) 메뉴")
         }
-        app.buttons["Markdown 개요…"].tap()
+        app.buttons["목차로 (Markdown)…"].tap()
         // 저장 전에 개요 미리보기가 뜬다
         XCTAssertTrue(app.descendants(matching: .any)["outline.row"].firstMatch.waitForExistence(timeout: 3), "개요 미리보기")
         app.buttons["outline.save"].firstMatch.tap()
@@ -620,7 +621,7 @@ final class BoardEditingUITests: XCTestCase {
         app.staticTexts["section"].press(forDuration: 0.2, thenDragTo: app.staticTexts["chapter"])
         XCTAssertTrue(waitFor(app, "links=1"))
         app.buttons["내보내기"].firstMatch.tap()
-        app.buttons["Markdown 개요…"].tap()
+        app.buttons["목차로 (Markdown)…"].tap()
         let raw = app.descendants(matching: .any)["outline.raw"].firstMatch
         XCTAssertTrue(raw.waitForExistence(timeout: 3))
         let text = raw.label
@@ -633,7 +634,7 @@ final class BoardEditingUITests: XCTestCase {
     func test노트를_고르면_동작_바에서_영역으로_묶는다() throws {
         let app = launchWithNewBoard()
         makeNotes(app, [("grp", CGVector(dx: 0.3, dy: 0.25))])
-        XCTAssertFalse(app.buttons["bar.group"].exists, "고른 노트가 없으면 안 보임")
+        XCTAssertFalse(app.buttons["bar.group"].firstMatch.isEnabled, "고른 노트가 없으면 흐림")
         app.staticTexts["grp"].tap()
         let group = app.buttons["bar.group"].firstMatch
         XCTAssertTrue(group.waitForExistence(timeout: 2), "노트를 고르면 묶기 버튼")
@@ -652,6 +653,40 @@ final class BoardEditingUITests: XCTestCase {
         XCTAssertEqual(editor(app).value as? String, "**hi**")
         app.buttons["kb.done"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["hi"].waitForExistence(timeout: 2), "편집이 끝나면 굵은 글자로 보임")
+    }
+
+    @MainActor
+    func test영역으로_묶고_이름을_붙이면_목차의_장이_된다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("ch1note", CGVector(dx: 0.3, dy: 0.2))])
+        app.staticTexts["ch1note"].tap()
+        app.buttons["bar.group"].firstMatch.tap()
+        XCTAssertTrue(waitFor(app, "panel=true"), "묶으면 이름 붙이기 패널이 열림: \(debugInfo(app))")
+        let field = app.textFields["style.regionTitle"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 2), "영역 제목 칸")
+        field.tap()
+        field.typeText("첫째 장\n")
+        closeStylePanel(app)
+
+        app.buttons["내보내기"].firstMatch.tap()
+        app.buttons["목차로 (Markdown)…"].tap()
+        let raw = app.descendants(matching: .any)["outline.raw"].firstMatch
+        XCTAssertTrue(raw.waitForExistence(timeout: 3))
+        XCTAssertTrue(raw.label.contains("## 첫째 장"), "영역 제목이 장 머리글로: \(raw.label)")
+        XCTAssertTrue(raw.label.contains("- ch1note"))
+        app.buttons["닫기"].firstMatch.tap()
+    }
+
+    @MainActor
+    func test동작_바_버튼_자리는_선택과_상관없이_같다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("fixed", CGVector(dx: 0.3, dy: 0.25))])
+        let connect = app.buttons["bar.connectMode"].firstMatch
+        let before = connect.frame
+        XCTAssertFalse(app.buttons["bar.group"].firstMatch.isEnabled, "고른 노트가 없으면 흐림")
+        app.staticTexts["fixed"].tap()
+        XCTAssertTrue(app.buttons["bar.group"].firstMatch.isEnabled)
+        XCTAssertEqual(connect.frame.minX, before.minX, accuracy: 1, "선 긋기 버튼 자리가 그대로")
     }
 
     // MARK: - 화면 투어 (사용자 테스트용 스크린샷; SCATTER_TOUR=1 일 때만)
@@ -766,7 +801,7 @@ final class BoardEditingUITests: XCTestCase {
         closePopover(app); tapEmpty(app)
         app.buttons["내보내기"].firstMatch.tap()
         shot("12-내보내기-메뉴")
-        let md = app.buttons["Markdown 개요…"].firstMatch
+        let md = app.buttons["목차로 (Markdown)…"].firstMatch
         if md.exists {
             md.tap()
             _ = app.descendants(matching: .any)["outline.row"].firstMatch.waitForExistence(timeout: 3)
