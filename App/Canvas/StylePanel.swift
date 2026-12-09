@@ -296,7 +296,8 @@ struct StylePanel: View {
     }
 
     private func swatches(_ colors: [String], selected: String, action: @escaping (String) -> Void) -> some View {
-        HStack(spacing: 8) {
+        // 패널이 좁으면(세로 화면) 다음 줄로 넘어가게
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 28, maximum: 34), spacing: 8)], alignment: .leading, spacing: 8) {
             swatchButtons(colors, selected: selected, action: action)
             // 목록에 없는 색은 직접 고르기
             ColorPicker("직접 고르기", selection: Binding(
