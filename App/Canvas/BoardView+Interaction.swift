@@ -63,6 +63,28 @@ extension BoardView {
     // MARK: - 노트 만들기 · 편집
 
     /// 새 노트는 편집이 끝나고 글자가 있을 때 문서에 들어간다 (빈 노트는 흔적이 남지 않음).
+    /// 빠른 연속 입력: 지금 노트를 끝내고 바로 아래에 같은 모양·너비의 새 노트를 연다.
+    /// 지금 노트가 비어 있으면 그냥 편집만 끝낸다.
+    func commitAndNext() {
+        guard let id = editingID, let current = displayNotes.first(where: { $0.id == id }) else { return }
+        let height = noteHeight(id)
+        endEditing()
+        guard board.note(id: id) != nil else { return }
+        var y = current.y + height + 12
+        if board.settings.gridSnap { y = Board.snap(y) }
+        let note = Note(x: current.x, y: y.rounded(), w: current.w, style: current.style, overrides: current.overrides)
+        pendingNote = note
+        editText = ""
+        editingID = note.id
+        selection = [note.id]
+        // 키보드에 가리지 않게: 새 노트가 화면 아래쪽 절반에 오면 위로 올린다
+        let screenY = liveCamera.toScreen(Point(note.x, note.y), viewSize: viewSize).y
+        let limit = viewSize.height * 0.45
+        if screenY > limit {
+            withAnimation(.snappy) { camera.pan.height -= screenY - limit }
+        }
+    }
+
     func createNote(atScreen point: CGPoint, linkedFrom source: String? = nil) {
         endEditing()
         pendingLinkFrom = source

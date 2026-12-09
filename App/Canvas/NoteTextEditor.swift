@@ -14,6 +14,8 @@ struct NoteTextEditor {
     var fillHex: String = ""
     var fontName: String = ""
     var onCommit: () -> Void
+    /// 편집을 끝내고 바로 아래에 새 노트 (Tab, 키보드 막대 "다음") — 아이디어를 연달아 쏟아낼 때
+    var onNext: (() -> Void)?
 }
 
 #if os(iOS)
@@ -34,7 +36,10 @@ extension NoteTextEditor: UIViewRepresentable {
         view.textColor = UIColor(Color.noteText(textColorHex, fill: fillHex))
         view.text = text
         view.accessibilityIdentifier = "note.editor"
-        view.inputAccessoryView = Self.formatBar(commit: { context.coordinator.parent.onCommit() })
+        view.inputAccessoryView = Self.formatBar(
+            commit: { context.coordinator.parent.onCommit() },
+            next: { (context.coordinator.parent.onNext ?? context.coordinator.parent.onCommit)() }
+        )
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let coordinator = context.coordinator
         EditorBridge.shared.wrapSelection = { [weak view] open, close in
@@ -52,7 +57,7 @@ extension NoteTextEditor: UIViewRepresentable {
 
     /// 키보드 위 막대: 굵게 · 기울임 · 취소선 · 완료 (하드웨어 키보드가 없을 때도 꾸밀 수 있게)
     @MainActor
-    static func formatBar(commit: @escaping () -> Void) -> UIToolbar {
+    static func formatBar(commit: @escaping () -> Void, next: @escaping () -> Void) -> UIToolbar {
         let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
         func item(_ symbol: String, _ label: String, _ id: String, _ action: @escaping @MainActor () -> Void) -> UIBarButtonItem {
             let b = UIBarButtonItem(image: UIImage(systemName: symbol), primaryAction: UIAction { _ in MainActor.assumeIsolated { action() } })
@@ -76,6 +81,9 @@ extension NoteTextEditor: UIViewRepresentable {
             b.accessibilityIdentifier = "kb.color"
             return b
         }
+        let nextItem = UIBarButtonItem(title: String(localized: "다음 노트"), image: UIImage(systemName: "text.append"),
+                                       primaryAction: UIAction { _ in next() })
+        nextItem.accessibilityIdentifier = "kb.next"
         let done = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { _ in commit() })
         done.accessibilityIdentifier = "kb.done"
         bar.items = [
@@ -84,6 +92,7 @@ extension NoteTextEditor: UIViewRepresentable {
             item("strikethrough", String(localized: "취소선"), "kb.strike") { EditorBridge.shared.strikethrough() },
             colorItem(),
             .flexibleSpace(),
+            nextItem,
             done,
         ]
         bar.sizeToFit()
@@ -114,6 +123,11 @@ extension NoteTextEditor: UIViewRepresentable {
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            // Tab = 다음 노트 (하드웨어 키보드)
+            if text == "\t", let next = parent.onNext {
+                next()
+                return false
+            }
             // 조합 중이 아닌 Return 은 편집 끝 (하드웨어 키보드 ⇧Return 은 줄바꿈)
             if text == "\n", textView.markedTextRange == nil,
                (textView as? EditorTextView)?.shiftHeld != true
@@ -227,6 +241,10 @@ extension NoteTextEditor: NSViewRepresentable {
                 return true
             case #selector(NSResponder.cancelOperation(_:)):
                 parent.onCommit()
+                return true
+            case #selector(NSResponder.insertTab(_:)):
+                // Tab = 편집 끝 + 바로 아래 새 노트
+                (parent.onNext ?? parent.onCommit)()
                 return true
             default:
                 return false

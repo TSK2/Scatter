@@ -2081,6 +2081,16 @@
           }
         }
       }
+    },
+    "다음 노트": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next Note"
+          }
+        }
+      }
     }
   }
 }

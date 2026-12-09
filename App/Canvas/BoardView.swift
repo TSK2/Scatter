@@ -432,7 +432,8 @@ struct BoardView: View {
                     textColorHex: style.textColor,
                     fillHex: style.fill,
                     fontName: style.font,
-                    onCommit: endEditing
+                    onCommit: endEditing,
+                    onNext: commitAndNext
                 )
             }
         } else {
