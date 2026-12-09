@@ -1,8 +1,8 @@
 import ScatterCore
 import SwiftUI
 
-/// Markdown·OPML 내보내기 전에 보드가 어떤 순서·위계의 개요가 되는지 보여 준다.
-/// (사용자 테스트: "흩어진 노트가 목차로 어떻게 나오는지 미리 알고 싶다")
+/// Markdown·OPML 내보내기 전에 보드가 어떤 순서·위계의 목차가 되는지 보여 준다.
+/// (사용자 테스트: "흩어진 노트가 목차로 어떻게 나오는지 미리 알고 싶다", "영역을 장으로")
 struct OutlinePreview: View {
     enum Format: String, CaseIterable, Identifiable {
         case markdown, opml
@@ -10,46 +10,89 @@ struct OutlinePreview: View {
     }
 
     let board: Board
+    let title: String
     @State var format: Format
-    var onSave: (Format) -> Void
+    var onSave: (Format, OutlineExport.Options) -> Void
     var onClose: () -> Void
 
+    @State private var regionsAsSections = true
+    @State private var includeImages = false
     @State private var copied = false
 
-    private var rows: [(depth: Int, text: String)] {
-        var out: [(Int, String)] = []
+    init(board: Board, title: String, format: Format,
+         onSave: @escaping (Format, OutlineExport.Options) -> Void, onClose: @escaping () -> Void)
+    {
+        self.board = board
+        self.title = title
+        _format = State(initialValue: format)
+        self.onSave = onSave
+        self.onClose = onClose
+    }
+
+    private var options: OutlineExport.Options {
+        OutlineExport.Options(title: title, regionsAsSections: regionsAsSections, includeImages: includeImages)
+    }
+
+    private struct Row: Identifiable {
+        let id: Int
+        let depth: Int
+        let text: String
+        let isChapter: Bool
+    }
+
+    private var rows: [Row] {
+        var out: [Row] = []
+        let sections = OutlineExport.sections(board, options: options)
         func walk(_ nodes: [OutlineNode], _ depth: Int) {
             for n in nodes {
-                out.append((depth, n.text.isEmpty ? "[이미지]" : n.text))
+                out.append(Row(id: out.count, depth: depth, text: n.text, isChapter: false))
                 walk(n.children, depth + 1)
             }
         }
-        walk(OutlineExport.tree(board), 0)
+        for section in sections {
+            if section.title != nil || sections.count > 1 {
+                out.append(Row(id: out.count, depth: 0, text: section.title ?? String(localized: "기타"), isChapter: true))
+            }
+            walk(section.nodes, 0)
+        }
         return out
     }
 
     private var exported: String {
-        format == .markdown ? OutlineExport.markdown(board) : OutlineExport.opml(board)
+        format == .markdown ? OutlineExport.markdown(board, options: options) : OutlineExport.opml(board, options: options)
     }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    Toggle("배경 영역을 장으로 나누기", isOn: $regionsAsSections)
+                        .disabled(board.regions.isEmpty)
+                        .accessibilityIdentifier("outline.sections")
+                    Toggle("글자 없는 이미지 노트 넣기", isOn: $includeImages)
+                        .accessibilityIdentifier("outline.images")
+                }
+
+                Section {
+                    ForEach(rows) { row in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(row.depth == 0 ? "●" : "◦").foregroundStyle(.secondary)
+                            if row.isChapter {
+                                Image(systemName: "bookmark.fill").foregroundStyle(.tint).font(.caption)
+                            } else {
+                                Text(row.depth == 0 ? "●" : "◦").foregroundStyle(.secondary)
+                            }
                             Text(row.text.replacingOccurrences(of: "\n", with: " "))
-                                .fontWeight(row.depth == 0 ? .semibold : .regular)
+                                .font(row.isChapter ? .headline : .body)
+                                .fontWeight(!row.isChapter && row.depth == 0 ? .semibold : nil)
                                 .lineLimit(2)
                         }
-                        .padding(.leading, CGFloat(row.depth) * 22)
-                        .accessibilityIdentifier("outline.row")
+                        .padding(.leading, CGFloat(row.depth) * 22 + (row.isChapter ? 0 : 8))
+                        .accessibilityIdentifier(row.isChapter ? "outline.chapter" : "outline.row")
                     }
                 } header: {
-                    Text("개요 미리보기 (\(rows.count)개 항목)")
+                    Text("목차 미리보기 — \(title)")
                 } footer: {
-                    Text("연결선으로 이어진 노트끼리 하나의 묶음이 돼요. 묶음의 맨 위 노트(스타일 프리셋이 있으면 그 노트)가 제목이 되고, 거기서 연결을 따라 가까운 노트가 아래 단계가 돼요. 같은 단계는 위→아래, 왼쪽→오른쪽 순서예요. 연결 안 된 노트는 따로 한 줄씩 들어가요.")
+                    Text("배경 영역 하나가 장(##) 하나가 돼요. 장 안에서는 연결선으로 이어진 노트끼리 묶이고, 묶음의 맨 위 노트(스타일 프리셋이 있으면 그 노트)가 항목이 되며, 연결을 따라 가까운 노트가 아래 단계가 돼요. 같은 단계는 위→아래, 왼쪽→오른쪽 순서예요. 영역 밖 노트는 '기타'에 들어가요.")
                 }
 
                 Section("파일 내용") {
@@ -60,7 +103,7 @@ struct OutlinePreview: View {
                         .accessibilityIdentifier("outline.raw")
                 }
             }
-            .navigationTitle("개요로 내보내기")
+            .navigationTitle("목차로 내보내기")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -84,7 +127,7 @@ struct OutlinePreview: View {
                         copied = true
                     }
                     .accessibilityIdentifier("outline.copy")
-                    Button("파일로 저장") { onSave(format) }
+                    Button("파일로 저장") { onSave(format, options) }
                         .accessibilityIdentifier("outline.save")
                 }
             }
