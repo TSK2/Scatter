@@ -1001,6 +1001,36 @@
           }
         }
       }
+    },
+    "연결 그리기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw Connections"
+          }
+        }
+      }
+    },
+    "노트에서 다른 노트로 선을 그으면 연결, 빈 곳으로 그으면 새 노트가 이어져요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw from a note to another note to connect them, or to an empty spot to add a connected note"
+          }
+        }
+      }
+    },
+    "노트에서 선을 그어 다른 노트나 빈 곳으로 이으면 연결돼요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw a line from a note to another note or an empty spot to connect."
+          }
+        }
+      }
     }
   }
 }
