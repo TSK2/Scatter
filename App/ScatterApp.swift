@@ -4,7 +4,7 @@ import SwiftUI
 struct ScatterApp: App {
     var body: some Scene {
         DocumentGroup(newDocument: ScatterDocument()) { file in
-            BoardView(document: file.$document)
+            BoardView(document: file.$document, fileName: file.fileURL?.deletingPathExtension().lastPathComponent)
         }
         .commands { BoardCommands() }
     }
