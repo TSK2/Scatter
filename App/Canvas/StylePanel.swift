@@ -49,7 +49,7 @@ struct StylePanel: View {
             }
         }
         .formStyle(.grouped)
-        .frame(minWidth: 340, idealWidth: 360, minHeight: 420)
+        .frame(minWidth: 300)
         .accessibilityIdentifier("panel.style")
     }
 

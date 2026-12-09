@@ -56,6 +56,17 @@ struct BoardView: View {
     @State var regionResize: RegionResize?
     @State var searchText = ""
     @State var showStylePanel = false
+    /// 탭해서 고른 연결선 하나 (노트·영역 선택과 동시에 쓰지 않는다)
+    @State var selectedLink: String?
+    /// 잠깐 뜨는 알림 (연결됨 · 연결 끊김)
+    @State var toast: Toast?
+
+    struct Toast: Equatable {
+        var text: LocalizedStringKey
+        var systemImage: String
+        var id = UUID()
+        static func == (a: Toast, b: Toast) -> Bool { a.id == b.id }
+    }
     @State var showPhotoPicker = false
     @State var photoItem: PhotosPickerItem?
     @State var showImageImporter = false
@@ -143,97 +154,39 @@ struct BoardView: View {
         let visible = CGRect(origin: .zero, size: viewSize).insetBy(dx: -200, dy: -200)
         let dropTarget = currentDropTarget(cam)
 
-        ZStack(alignment: .topLeading) {
-            background
-
-            #if os(macOS)
-            ScrollWheelCatcher { dx, dy, command, point in handleScroll(dx: dx, dy: dy, zoom: command, at: point) }
-                .allowsHitTesting(false)
-            #endif
-
-            // 배경 영역: 선택한 영역만 손가락/마우스를 받는다 (나머지 영역 위에서는 화면 이동이 그대로 됨)
-            ForEach(board.regions) { region in
-                let r = displayRect(of: region, cam: cam)
-                if r.intersects(visible) {
-                    let isSelected = selectedRegion == region.id
-                    RegionView(region: region, isSelected: isSelected)
-                        .frame(width: r.width / cam.zoom, height: r.height / cam.zoom)
-                        .scaleEffect(cam.zoom, anchor: .topLeading)
-                        .offset(x: r.minX, y: r.minY)
-                        .allowsHitTesting(isSelected)
-                        .gesture(regionDragGesture(region.id))
-                        .simultaneousGesture(
-                            SpatialTapGesture(coordinateSpace: .named(Self.space))
-                                .onEnded { handleBackgroundTap(at: $0.location) }
-                        )
-                        .accessibilityIdentifier("region")
-                }
-            }
-
-            LinkLayer(links: displayLinks, screenRects: rects, zoom: cam.zoom)
-                .allowsHitTesting(false)
-
-            // 뷰포트 컬링: 화면 근처의 노트만 뷰로 만든다. (편집 중인 노트는 항상 유지)
-            ForEach(displayNotes) { note in
-                if let r = rects[note.id], r.intersects(visible) || note.id == editingID {
-                    noteItem(note, isDropTarget: note.id == dropTarget)
-                        .onGeometryChange(for: CGSize.self) { $0.size } action: { noteSizes[note.id] = $0 }
-                        .scaleEffect(cam.zoom, anchor: .topLeading)
-                        .offset(x: r.minX, y: r.minY)
-                }
-            }
-
-            selectionHandles(rects)
-            regionHandle(cam)
-            overlays(rects)
-
-            if displayNotes.isEmpty {
-                emptyHint
-            }
-
-            #if DEBUG
-            // UI 테스트용: 실행 취소 기록 상태 (화면에는 안 보임)
-            Text(verbatim: "undo=\(undoManager?.undoActionName ?? "nil")|can=\(undoManager?.canUndo == true)|links=\(board.links.count)|notes=\(board.notes.count)|images=\(board.assets.count)|border=\(board.notes.last.map { board.resolvedStyle(for: $0).border.rawValue } ?? "-")|size=\(board.notes.last.map { Int(board.resolvedStyle(for: $0).fontSize) } ?? 0)|line=\(board.links.first.map { "\($0.kind.rawValue),\($0.isCurved ? "curved" : "straight"),\($0.lineWidth)" } ?? "-")")
-                .font(.system(size: 1))
-                .opacity(0.01)
-                .allowsHitTesting(false)
-                .accessibilityIdentifier("debug.undo")
-            #endif
-        }
-        #if os(iOS)
-        // 펜·트랙패드·길게 누르기는 노트 위에서 시작해도 받도록 화면 전체에 붙인다
-        .modifier(TouchExtras(
-            onLongPress: { longPressCreate(at: $0) },
-            onPencil: { state, point in handlePencil(state, at: point) },
-            onScroll: { handleTrackpadScroll($0) }
-        ))
-        .overlay(alignment: .top) {
-            if connectMode {
-                Label("노트에서 다른 노트로 선을 그으면 연결, 빈 곳으로 그으면 새 노트가 이어져요", systemImage: "scribble")
-                    .font(.callout)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(.regularMaterial, in: Capsule())
-                    .padding(.top, 8)
-                    .allowsHitTesting(false)
-                    .accessibilityIdentifier("hint.connectMode")
-            }
-        }
-        .overlay(alignment: .bottom) {
-            ActionBar(
-                selectMode: $selectMode,
-                connectMode: $connectMode,
-                onNewNote: { createNote(atScreen: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2)) },
-                onUndo: { endEditing(); undoManager?.undo() },
-                onRedo: { endEditing(); undoManager?.redo() }
-            )
-            .padding(.bottom, 16)
-        }
-        #endif
+        chrome(canvasStack(cam: cam, rects: rects, visible: visible, dropTarget: dropTarget))
         .coordinateSpace(.named(Self.space))
         .simultaneousGesture(zoomGesture)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { viewSize = $0 }
         .clipped()
+        // 주의: toolbar 는 inspector 뒤에 붙여야 보드 화면 툴바로 남는다 (앞에 붙이면 툴바가 사라짐)
+        .inspector(isPresented: $showStylePanel) {
+            Group {
+                if let target = styleTarget {
+                    StylePanel(
+                        target: target,
+                        presets: board.presetNames,
+                        onOverride: applyStyle,
+                        onApplyPreset: applyPreset,
+                        onSavePreset: savePreset,
+                        onDeletePreset: deletePreset,
+                        onLinkStyle: applyLinkStyle,
+                        onRegionColor: setRegionColor,
+                        onRegionTitle: setRegionTitle,
+                        onDeleteRegion: deleteSelectedRegion
+                    )
+                    .id(selectedRegion ?? "notes")
+                } else {
+                    ContentUnavailableView {
+                        Label("고른 노트가 없어요", systemImage: "paintpalette")
+                    } description: {
+                        Text("노트나 배경 영역을 누르면 여기서 색과 모양을 바꿀 수 있어요. 연결선은 선을 직접 누르세요.")
+                    }
+                    .accessibilityIdentifier("panel.style.empty")
+                }
+            }
+            .inspectorColumnWidth(min: 300, ideal: 340, max: 420)
+        }
         .toolbar { toolbarContent }
         .searchable(text: $searchText, prompt: Text("노트 검색"))
         .onSubmit(of: .search) { selectSearchMatches() }
@@ -280,6 +233,123 @@ struct BoardView: View {
             contentType: exportFile?.contentType ?? .png,
             defaultFilename: board.meta.title
         ) { _ in exportFile = nil }
+    }
+
+    // MARK: - 캔버스 · 바깥 장식 (본문이 길면 컴파일러가 형식 검사를 못 끝내서 나눔)
+
+    @ViewBuilder
+    private func canvasStack(cam: Camera, rects: [String: CGRect], visible: CGRect, dropTarget: String?) -> some View {
+        ZStack(alignment: .topLeading) {
+            background
+
+            #if os(macOS)
+            ScrollWheelCatcher { dx, dy, command, point in handleScroll(dx: dx, dy: dy, zoom: command, at: point) }
+                .allowsHitTesting(false)
+            #endif
+
+            // 배경 영역: 선택한 영역만 손가락/마우스를 받는다 (나머지 영역 위에서는 화면 이동이 그대로 됨)
+            ForEach(board.regions) { region in
+                let r = displayRect(of: region, cam: cam)
+                if r.intersects(visible) {
+                    let isSelected = selectedRegion == region.id
+                    RegionView(region: region, isSelected: isSelected)
+                        .frame(width: r.width / cam.zoom, height: r.height / cam.zoom)
+                        .scaleEffect(cam.zoom, anchor: .topLeading)
+                        .offset(x: r.minX, y: r.minY)
+                        .allowsHitTesting(isSelected)
+                        .gesture(regionDragGesture(region.id))
+                        .simultaneousGesture(
+                            SpatialTapGesture(coordinateSpace: .named(Self.space))
+                                .onEnded { handleBackgroundTap(at: $0.location) }
+                        )
+                        .accessibilityIdentifier("region")
+                }
+            }
+
+            LinkLayer(links: displayLinks, screenRects: rects, zoom: cam.zoom, selectedID: selectedLink)
+                .allowsHitTesting(false)
+
+            // 뷰포트 컬링: 화면 근처의 노트만 뷰로 만든다. (편집 중인 노트는 항상 유지)
+            ForEach(displayNotes) { note in
+                if let r = rects[note.id], r.intersects(visible) || note.id == editingID {
+                    noteItem(note, isDropTarget: note.id == dropTarget)
+                        .onGeometryChange(for: CGSize.self) { $0.size } action: { noteSizes[note.id] = $0 }
+                        .scaleEffect(cam.zoom, anchor: .topLeading)
+                        .offset(x: r.minX, y: r.minY)
+                }
+            }
+
+            selectionHandles(rects)
+            regionHandle(cam)
+            overlays(rects)
+
+            if displayNotes.isEmpty {
+                emptyHint
+            }
+
+            #if DEBUG
+            // UI 테스트용: 실행 취소 기록 상태 (화면에는 안 보임)
+            Text(verbatim: "undo=\(undoManager?.undoActionName ?? "nil")|can=\(undoManager?.canUndo == true)|links=\(board.links.count)|notes=\(board.notes.count)|images=\(board.assets.count)|border=\(board.notes.last.map { board.resolvedStyle(for: $0).border.rawValue } ?? "-")|size=\(board.notes.last.map { Int(board.resolvedStyle(for: $0).fontSize) } ?? 0)|selLink=\(selectedLink != nil)|line=\(board.links.first.map { "\($0.kind.rawValue),\($0.isCurved ? "curved" : "straight"),\($0.lineWidth)" } ?? "-")")
+                .font(.system(size: 1))
+                .opacity(0.01)
+                .allowsHitTesting(false)
+                .accessibilityIdentifier("debug.undo")
+            #endif
+        }
+    }
+
+    @ViewBuilder
+    private func chrome<Content: View>(_ content: Content) -> some View {
+        content
+        #if os(iOS)
+        // 펜·트랙패드·길게 누르기는 노트 위에서 시작해도 받도록 화면 전체에 붙인다
+        .modifier(TouchExtras(
+            onLongPress: { longPressCreate(at: $0) },
+            onPencil: { state, point in handlePencil(state, at: point) },
+            onScroll: { handleTrackpadScroll($0) }
+        ))
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 10) {
+                if let link = selectedLinkValue {
+                    linkBar(link)
+                } else if connectMode {
+                    Label("노트에서 다른 노트로 선을 그으면 연결, 빈 곳으로 그으면 새 노트가 이어져요", systemImage: "scribble")
+                        .font(.callout)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.regularMaterial, in: Capsule())
+                        .allowsHitTesting(false)
+                        .accessibilityIdentifier("hint.connectMode")
+                }
+                ActionBar(
+                selectMode: $selectMode,
+                connectMode: $connectMode,
+                onNewNote: { createNote(atScreen: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2)) },
+                onUndo: { endEditing(); undoManager?.undo() },
+                onRedo: { endEditing(); undoManager?.redo() }
+                )
+            }
+            .padding(.bottom, 16)
+        }
+        #else
+        .overlay(alignment: .bottom) {
+            if let link = selectedLinkValue { linkBar(link).padding(.bottom, 16) }
+        }
+        #endif
+        .overlay(alignment: .top) {
+            if let toast {
+                ToastView(text: toast.text, systemImage: toast.systemImage)
+                    .padding(.top, 10)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: toast.id) {
+                        try? await Task.sleep(for: .seconds(1.4))
+                        withAnimation { self.toast = nil }
+                    }
+            }
+        }
+        .onChange(of: selection) { _, new in if !new.isEmpty { selectedLink = nil } }
+        .onChange(of: selectedRegion) { _, new in if new != nil { selectedLink = nil } }
+        .onChange(of: editingID) { _, new in if new != nil { selectedLink = nil } }
     }
 
     // MARK: - 화면 요소
@@ -367,6 +437,18 @@ struct BoardView: View {
                 .gesture(linkHandleGesture(id))
                 .accessibilityIdentifier("handle.link")
                 .accessibilityLabel("연결 핸들")
+
+            // 처음 쓰는 사람을 위해: 연결이 하나도 없을 때만 고리 아래에 설명을 붙인다
+            if board.links.isEmpty, linkDrag == nil {
+                Text("끌어서 잇기")
+                    .font(.caption2.weight(.medium))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.accentColor, in: Capsule())
+                    .foregroundStyle(.white)
+                    .position(x: r.midX, y: r.maxY + 44)
+                    .allowsHitTesting(false)
+            }
         }
     }
 
@@ -417,8 +499,13 @@ struct BoardView: View {
                 .font(.headline)
             Text("빈 곳을 두 번 눌러 노트를 만들어 보세요.")
                 .font(.subheadline)
-            Text("노트에서 선을 그어 다른 노트나 빈 곳으로 이으면 연결돼요.")
+            #if os(iOS)
+            Text("이으려면 노트를 끌어 다른 노트 위에 놓거나, 아래 '선 긋기'를 켜고 선을 그으세요.")
                 .font(.subheadline)
+            #else
+            Text("이으려면 노트를 끌어 다른 노트 위에 놓거나, 노트 아래 고리를 끌어 다른 노트에 놓으세요.")
+                .font(.subheadline)
+            #endif
         }
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -437,7 +524,7 @@ struct BoardView: View {
 
             Button("삭제", systemImage: "trash") { deleteSelection() }
                 .keyboardShortcut(.delete, modifiers: [])
-                .disabled((selection.isEmpty && selectedRegion == nil) || editingID != nil)
+                .disabled((selection.isEmpty && selectedRegion == nil && selectedLink == nil) || editingID != nil)
 
             Menu("이미지 넣기", systemImage: "photo.badge.plus") {
                 Button("사진에서 고르기", systemImage: "photo.on.rectangle") { showPhotoPicker = true }
@@ -449,40 +536,37 @@ struct BoardView: View {
             editMenu
             arrangeMenu
 
+            // 스타일 패널은 오른쪽 옆 칸(inspector)에 붙어서 보드를 가리지 않는다
             Button("스타일", systemImage: "paintpalette") { showStylePanel.toggle() }
-                .disabled(styleTarget == nil)
                 .accessibilityIdentifier("button.style")
-                .popover(isPresented: $showStylePanel) {
-                    if let target = styleTarget {
-                        StylePanel(
-                            target: target,
-                            presets: board.presetNames,
-                            onOverride: applyStyle,
-                            onApplyPreset: applyPreset,
-                            onSavePreset: savePreset,
-                            onDeletePreset: deletePreset,
-                            onLinkStyle: applyLinkStyle,
-                            onRegionColor: setRegionColor,
-                            onRegionTitle: setRegionTitle,
-                            onDeleteRegion: deleteSelectedRegion
-                        )
-                    }
-                }
 
+            #if os(iOS)
+            // 아이콘만으로는 뜻을 몰라서(사용자 테스트) 배율을 글자로 보여 주는 메뉴 하나로 묶었다
+            Menu {
+                Button("실제 크기 (100%)", systemImage: "1.magnifyingglass") { zoomToActualSize() }
+                    .keyboardShortcut("0", modifiers: .command)
+                Button("전체 보기", systemImage: "arrow.up.left.and.arrow.down.right") { fitToContent() }
+                    .keyboardShortcut("1", modifiers: .command)
+            } label: {
+                Label("\(Int((liveCamera.zoom * 100).rounded()))%", systemImage: "magnifyingglass")
+                    .monospacedDigit()
+            }
+            .labelStyle(.titleAndIcon)
+            .accessibilityLabel("보기 배율")
+            .accessibilityIdentifier("menu.zoom")
+            #else
             Text("\(Int((liveCamera.zoom * 100).rounded()))%")
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
 
-            Button("실제 크기", systemImage: "1.magnifyingglass") {
-                withAnimation(.snappy) {
-                    camera = camera.zoomed(
-                        to: 1, around: CGPoint(x: viewSize.width / 2, y: viewSize.height / 2), viewSize: viewSize)
-                }
-            }
-            .keyboardShortcut("0", modifiers: .command)
+            Button("실제 크기", systemImage: "1.magnifyingglass") { zoomToActualSize() }
+                .keyboardShortcut("0", modifiers: .command)
+                .help("실제 크기 (⌘0)")
 
             Button("전체 보기", systemImage: "arrow.up.left.and.arrow.down.right") { fitToContent() }
                 .keyboardShortcut("1", modifiers: .command)
+                .help("전체 보기 (⌘1)")
+            #endif
 
             Menu("내보내기", systemImage: "square.and.arrow.up") {
                 Button("PNG 이미지") { exportPNG() }
@@ -553,6 +637,8 @@ struct BoardView: View {
                 Toggle("격자에 맞추기", systemImage: "grid", isOn: Binding(get: { board.settings.gridSnap }, set: { _ in toggleGrid() }))
             }
         }
+        // 아이콘이 그래프처럼 보여서(사용자 테스트) 글자로 보여 준다
+        .labelStyle(.titleOnly)
         .accessibilityIdentifier("menu.arrange")
     }
 
