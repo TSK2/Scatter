@@ -10,6 +10,17 @@ struct LinkBar: View {
     var onClose: () -> Void
 
     var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) { bar }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: 1000)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+            .padding(.horizontal, 12)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("linkbar")
+    }
+
+    private var bar: some View {
         HStack(spacing: 2) {
             group {
                 kindButton(.dotted, "점선", dash: [1, 4])
@@ -23,34 +34,36 @@ struct LinkBar: View {
                 widthButton(3, "굵게")
             }
             divider
-            Menu {
-                Picker("화살표", selection: Binding(get: { link.arrow }, set: { onChange(.init(arrow: $0)) })) {
-                    Label("없음", systemImage: "minus").tag(LinkArrow.none)
-                    Label("→ 끝쪽", systemImage: "arrow.right").tag(LinkArrow.forward)
-                    Label("← 시작쪽", systemImage: "arrow.left").tag(LinkArrow.backward)
-                    Label("↔ 양쪽", systemImage: "arrow.left.and.right").tag(LinkArrow.both)
+            group {
+                arrowButton(.none, "minus", "화살표 없음")
+                arrowButton(.forward, "arrow.right", "→ 끝쪽")
+                arrowButton(.backward, "arrow.left", "← 시작쪽")
+                arrowButton(.both, "arrow.left.and.right", "↔ 양쪽")
+            }
+            divider
+            group {
+                Button { onChange(.init(curved: false)) } label: {
+                    barLabel("line.diagonal", "직선", on: !link.isCurved)
                 }
-            } label: {
-                barLabel(arrowIcon, "화살표")
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("linkbar.straight")
+                Button { onChange(.init(curved: true)) } label: {
+                    barLabel("point.topleft.down.to.point.bottomright.curvepath", "곡선", on: link.isCurved)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("linkbar.curved")
             }
-            .accessibilityIdentifier("linkbar.arrow")
-
-            Button { onChange(.init(curved: !link.isCurved)) } label: {
-                barLabel(link.isCurved ? "point.topleft.down.to.point.bottomright.curvepath" : "line.diagonal",
-                         link.isCurved ? "곡선" : "직선", on: link.isCurved)
-            }
-            .accessibilityIdentifier("linkbar.curved")
-
+            divider
             Menu {
                 ForEach(StylePanel.lineColors, id: \.self) { hex in
                     Button { onChange(.init(color: .some(hex.isEmpty ? nil : hex))) } label: {
-                        Text(hex.isEmpty ? "기본 회색" : hex)
+                        Text(hex.isEmpty ? "기본 색" : hex)
                     }
                 }
             } label: {
                 VStack(spacing: 2) {
                     Circle()
-                        .fill(Color(hex: link.color ?? "") ?? .secondary)
+                        .fill(Color(hex: link.color ?? "") ?? Color.primary.opacity(0.7))
                         .frame(width: 18, height: 18)
                         .overlay(Circle().stroke(.secondary.opacity(0.5)))
                         .frame(height: 24)
@@ -72,19 +85,15 @@ struct LinkBar: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 2)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("linkbar")
     }
 
-    private var arrowIcon: String {
-        switch link.arrow {
-        case .none: "minus"
-        case .forward: "arrow.right"
-        case .backward: "arrow.left"
-        case .both: "arrow.left.and.right"
+    private func arrowButton(_ arrow: LinkArrow, _ symbol: String, _ title: LocalizedStringKey) -> some View {
+        Button { onChange(.init(arrow: arrow)) } label: {
+            barLabel(symbol, arrow == .none ? "없음" : title, on: link.arrow == arrow)
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("linkbar.arrow.\(arrow.rawValue)")
     }
 
     private var divider: some View { Divider().frame(height: 30).padding(.horizontal, 2) }
