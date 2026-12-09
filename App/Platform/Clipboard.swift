@@ -28,21 +28,27 @@ enum Clipboard {
         #endif
     }
 
-    /// 클립보드 내용: Scatter 노트가 있으면 clip, 없으면 일반 텍스트.
-    static func read() -> (clip: BoardClip?, text: String?) {
+    /// 클립보드 내용: Scatter 노트 > 이미지 > 일반 텍스트 순서로 하나만.
+    static func read() -> (clip: BoardClip?, image: Data?, text: String?) {
         #if os(macOS)
         let pb = NSPasteboard.general
         let data = pb.data(forType: NSPasteboard.PasteboardType(BoardClip.typeIdentifier))
-        let text = pb.string(forType: .string)
+        if let data, let clip = try? BoardClip(jsonData: data) { return (clip, nil, nil) }
+        if let image = pb.data(forType: .png) ?? pb.data(forType: .tiff) { return (nil, image, nil) }
+        return (nil, nil, pb.string(forType: .string))
         #else
         let pb = UIPasteboard.general
-        let data = pb.data(forPasteboardType: BoardClip.typeIdentifier)
-        let text = pb.hasStrings ? pb.string : nil
-        #endif
-        if let data, let clip = try? BoardClip(jsonData: data) {
-            return (clip, nil)
+        if let data = pb.data(forPasteboardType: BoardClip.typeIdentifier), let clip = try? BoardClip(jsonData: data) {
+            return (clip, nil, nil)
         }
-        return (nil, text)
+        if pb.hasImages {
+            let image = pb.data(forPasteboardType: UTType.png.identifier)
+                ?? pb.data(forPasteboardType: UTType.jpeg.identifier)
+                ?? pb.image?.pngData()
+            if let image { return (nil, image, nil) }
+        }
+        return (nil, nil, pb.hasStrings ? pb.string : nil)
+        #endif
     }
 }
 
