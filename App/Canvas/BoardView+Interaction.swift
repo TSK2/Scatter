@@ -63,8 +63,9 @@ extension BoardView {
     // MARK: - 노트 만들기 · 편집
 
     /// 새 노트는 편집이 끝나고 글자가 있을 때 문서에 들어간다 (빈 노트는 흔적이 남지 않음).
-    func createNote(atScreen point: CGPoint) {
+    func createNote(atScreen point: CGPoint, linkedFrom source: String? = nil) {
         endEditing()
+        pendingLinkFrom = source
         let p = liveCamera.toCanvas(point, viewSize: viewSize)
         // 커서가 노트 글자 시작 근처에 오도록 살짝 왼쪽 위에 만든다
         var x = (p.x - 10).rounded(), y = (p.y - 14).rounded()
@@ -104,11 +105,17 @@ extension BoardView {
         editText = ""
 
         if let new = pendingNote, new.id == id {
+            let source = pendingLinkFrom
             pendingNote = nil
+            pendingLinkFrom = nil
             if isEmpty {
                 selection.remove(id)
             } else {
-                apply("노트 만들기") { $0.notes.append(Note(id: new.id, x: new.x, y: new.y, w: new.w, text: text)) }
+                // 선 긋기로 만든 노트면 연결까지 한 번에 (실행 취소 1번)
+                apply("노트 만들기") { board in
+                    board.notes.append(Note(id: new.id, x: new.x, y: new.y, w: new.w, text: text))
+                    if let source, board.note(id: source) != nil { board.toggleLink(between: source, and: new.id) }
+                }
             }
         } else if isEmpty {
             apply("노트 삭제") { $0.deleteNotes([id]) }
@@ -229,6 +236,14 @@ extension BoardView {
     func noteDragGesture(_ id: String) -> some Gesture {
         DragGesture(minimumDistance: 3, coordinateSpace: .named(Self.space))
             .onChanged { value in
+                // 펜으로 긋는 중이면 handlePencil 이 맡는다
+                if pencilLinking || pencilSelecting { return }
+                // 연결 그리기 모드: 이동 대신 선 긋기
+                if connectMode {
+                    if linkDrag == nil { endEditing() }
+                    linkDrag = LinkDrag(from: id, location: value.location)
+                    return
+                }
                 if noteDrag == nil {
                     endEditing()
                     if !selection.contains(id) {
@@ -239,7 +254,34 @@ extension BoardView {
                 noteDrag?.translation = value.translation
                 noteDrag?.location = value.location
             }
-            .onEnded { value in finishNoteDrag(value) }
+            .onEnded { value in
+                if pencilLinking { return }
+                if let drag = linkDrag {
+                    linkDrag = nil
+                    finishLinkDraw(from: drag.from, at: value.location)
+                    return
+                }
+                finishNoteDrag(value)
+            }
+    }
+
+    /// 선 긋기를 끝냈을 때: 다른 노트 위 → 연결(토글), 빈 곳 → 그 자리에 연결된 새 노트
+    func finishLinkDraw(from source: String, at location: CGPoint) {
+        let cam = liveCamera
+        let p = cam.toCanvas(location, viewSize: viewSize)
+        if let target = board.noteID(at: p, excluding: [source], height: noteHeight) {
+            toggleLink(source, target)
+            #if os(iOS)
+            Haptics.tap()
+            #endif
+            return
+        }
+        // 너무 짧게 그은 선(원래 노트 근처)은 무시
+        if let note = board.note(id: source) {
+            let r = cam.toScreen(board.rect(of: note, height: noteHeight(source)), viewSize: viewSize)
+            if r.insetBy(dx: -24, dy: -24).contains(location) { return }
+        }
+        createNote(atScreen: location, linkedFrom: source)
     }
 
     private func finishNoteDrag(_ value: DragGesture.Value) {
@@ -264,7 +306,7 @@ extension BoardView {
         }
     }
 
-    private func toggleLink(_ a: String, _ b: String) {
+    func toggleLink(_ a: String, _ b: String) {
         let arrow = Modifiers.option
         apply("연결") {
             $0.toggleLink(between: a, and: b, kind: arrow ? .solid : .dotted, arrow: arrow ? .forward : .none)
@@ -294,10 +336,7 @@ extension BoardView {
             .onChanged { value in linkDrag = LinkDrag(from: id, location: value.location) }
             .onEnded { value in
                 linkDrag = nil
-                let p = liveCamera.toCanvas(value.location, viewSize: viewSize)
-                if let target = board.noteID(at: p, excluding: [id], height: noteHeight) {
-                    toggleLink(id, target)
-                }
+                finishLinkDraw(from: id, at: value.location)
             }
     }
 
@@ -369,6 +408,8 @@ extension BoardView {
 
     /// 빈 곳을 길게 누르면 새 노트
     func longPressCreate(at point: CGPoint) {
+        // 노트 위에서 길게 누른 건 새 노트가 아니다
+        if board.noteID(at: liveCamera.toCanvas(point, viewSize: viewSize), height: noteHeight) != nil { return }
         lastLongPress = Date()
         createNote(atScreen: point)
         Haptics.tap()
@@ -379,17 +420,31 @@ extension BoardView {
         switch state {
         case .began:
             endEditing()
-            pencilSelecting = true
             panDrag = .zero
-            marquee = Marquee(start: point, end: point)
+            noteDrag = nil
+            let p = liveCamera.toCanvas(point, viewSize: viewSize)
+            if let source = board.noteID(at: p, height: noteHeight) {
+                // 노트에서 시작한 펜 선 = 연결선 긋기
+                pencilLinking = true
+                linkDrag = LinkDrag(from: source, location: point)
+            } else {
+                pencilSelecting = true
+                marquee = Marquee(start: point, end: point)
+            }
         case .changed:
-            marquee?.end = point
+            if pencilLinking { linkDrag?.location = point } else { marquee?.end = point }
         case .ended:
-            if let m = marquee { finishMarquee(m) }
+            if pencilLinking, let drag = linkDrag {
+                linkDrag = nil
+                finishLinkDraw(from: drag.from, at: point)
+            } else if let m = marquee {
+                finishMarquee(m)
+            }
             marquee = nil
             clearPencilFlagSoon()
         default:
             marquee = nil
+            linkDrag = nil
             clearPencilFlagSoon()
         }
     }
@@ -399,6 +454,7 @@ extension BoardView {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(300))
             pencilSelecting = false
+            pencilLinking = false
         }
     }
 

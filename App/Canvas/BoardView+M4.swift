@@ -3,6 +3,12 @@ import SwiftUI
 
 // M4: 배경 영역 · 정렬 · 스타일 · 검색 · 추가 내보내기
 extension BoardView {
+    /// 화면에 그릴 연결: 문서의 연결 + 선 긋기로 만드는 중인 새 노트의 연결
+    var displayLinks: [BoardLink] {
+        guard let source = pendingLinkFrom, let new = pendingNote else { return board.links }
+        return board.links + [BoardLink(id: "pending", from: source, to: new.id)]
+    }
+
     // MARK: - 배경 영역
 
     /// 빈 곳 한 번 탭: 영역 안이면 그 영역을 고르고, 아니면 선택 해제.
