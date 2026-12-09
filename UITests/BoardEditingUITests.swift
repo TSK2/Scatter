@@ -325,10 +325,13 @@ final class BoardEditingUITests: XCTestCase {
         let app = launchWithNewBoard()
         makeNotes(app, [("export", CGVector(dx: 0.3, dy: 0.25))])
         app.buttons["내보내기"].firstMatch.tap()
-        for name in ["PNG 이미지", "SVG 벡터", "PDF 문서", "Markdown 개요", "OPML 개요"] {
+        for name in ["PNG 이미지", "SVG 벡터", "PDF 문서", "Markdown 개요…", "OPML 개요…"] {
             XCTAssertTrue(app.buttons[name].waitForExistence(timeout: 2), "\(name) 메뉴")
         }
-        app.buttons["Markdown 개요"].tap()
+        app.buttons["Markdown 개요…"].tap()
+        // 저장 전에 개요 미리보기가 뜬다
+        XCTAssertTrue(app.descendants(matching: .any)["outline.row"].firstMatch.waitForExistence(timeout: 3), "개요 미리보기")
+        app.buttons["outline.save"].firstMatch.tap()
         // 저장 창이 뜨면 취소
         let cancel = app.buttons["취소"].firstMatch
         XCTAssertTrue(cancel.waitForExistence(timeout: 5), "저장 창이 떠야 함")
@@ -610,6 +613,47 @@ final class BoardEditingUITests: XCTestCase {
         XCTAssertTrue(waitFor(app, "panel=false"), "다시 누르면 닫힘")
     }
 
+    @MainActor
+    func test개요_미리보기는_연결을_따라_위계를_보여준다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("chapter", CGVector(dx: 0.3, dy: 0.12)), ("section", CGVector(dx: 0.3, dy: 0.32))])
+        app.staticTexts["section"].press(forDuration: 0.2, thenDragTo: app.staticTexts["chapter"])
+        XCTAssertTrue(waitFor(app, "links=1"))
+        app.buttons["내보내기"].firstMatch.tap()
+        app.buttons["Markdown 개요…"].tap()
+        let raw = app.descendants(matching: .any)["outline.raw"].firstMatch
+        XCTAssertTrue(raw.waitForExistence(timeout: 3))
+        let text = raw.label
+        XCTAssertTrue(text.contains("- chapter") && text.contains("  - section"), "chapter 아래에 section: \(text)")
+        app.buttons["닫기"].firstMatch.tap()
+        XCTAssertFalse(raw.waitForExistence(timeout: 1))
+    }
+
+    @MainActor
+    func test노트를_고르면_동작_바에서_영역으로_묶는다() throws {
+        let app = launchWithNewBoard()
+        makeNotes(app, [("grp", CGVector(dx: 0.3, dy: 0.25))])
+        XCTAssertFalse(app.buttons["bar.group"].exists, "고른 노트가 없으면 안 보임")
+        app.staticTexts["grp"].tap()
+        let group = app.buttons["bar.group"].firstMatch
+        XCTAssertTrue(group.waitForExistence(timeout: 2), "노트를 고르면 묶기 버튼")
+        group.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["region"].firstMatch.waitForExistence(timeout: 2), "배경 영역이 생김")
+    }
+
+    @MainActor
+    func test키보드_위_막대로_굵게() throws {
+        let app = launchWithNewBoard()
+        createNote(app, at: CGVector(dx: 0.3, dy: 0.25))
+        let bold = app.buttons["kb.bold"].firstMatch
+        XCTAssertTrue(bold.waitForExistence(timeout: 3), "키보드 위 굵게 버튼")
+        bold.tap()
+        editor(app).typeText("hi")
+        XCTAssertEqual(editor(app).value as? String, "**hi**")
+        app.buttons["kb.done"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["hi"].waitForExistence(timeout: 2), "편집이 끝나면 굵은 글자로 보임")
+    }
+
     // MARK: - 화면 투어 (사용자 테스트용 스크린샷; SCATTER_TOUR=1 일 때만)
 
     @MainActor
@@ -790,8 +834,21 @@ final class BoardEditingUITests: XCTestCase {
         }
 
         func open(_ sidebarItem: String, folder: String?) -> Bool {
-            let item = app.cells["DOC.sidebar.item.\(sidebarItem)"].firstMatch
-            guard item.waitForExistence(timeout: 3) else { return false }
+            let item = app.cells.matching(NSPredicate(format: "identifier == %@", "DOC.sidebar.item.\(sidebarItem)")).firstMatch
+            // 문서 선택 화면이 화면 아래쪽 절반에 뜨는 iPadOS 에서는 사이드바 아래 항목이 가려져 있다 → 밀어 올려 찾기
+            let sidebarTop = app.cells["DOC.sidebar.item.최근 항목"].firstMatch
+            for _ in 0..<4 where !(item.exists && item.isHittable) && sidebarTop.exists {
+                sidebarTop.swipeUp()
+                sleep(1)
+            }
+            guard item.waitForExistence(timeout: 3), item.isHittable else {
+                // 원인 확인용: 화면에 보이는 칸·버튼 이름
+                for line in app.debugDescription.split(separator: "\n")
+                where line.contains("Cell") || line.contains("Button") || line.contains("sidebar") {
+                    print("SCATTER-CLEANUP-DEBUG \(line.trimmingCharacters(in: .whitespaces).prefix(160))")
+                }
+                return false
+            }
             item.tap()
             sleep(2)
             guard let folder else { return true }
@@ -803,6 +860,8 @@ final class BoardEditingUITests: XCTestCase {
         }
 
         cleanHere("현재 위치")
+        // 최근 항목: 위치와 상관없이 최근에 만든·연 문서가 모두 모인다 (사이드바 맨 위라 항상 보임)
+        if open("최근 항목", folder: nil) { cleanHere("최근 항목") }
         if open("iCloud Drive", folder: "Scatter") { cleanHere("iCloud Drive › Scatter") }
         else { print("SCATTER-CLEANUP iCloud Drive › Scatter: 폴더 없음") }
         if open("나의 iPad", folder: "Scatter") { cleanHere("나의 iPad › Scatter") }
