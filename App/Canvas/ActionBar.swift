@@ -21,7 +21,7 @@ struct ActionBar: View {
                     .background(selectMode ? Color.accentColor.opacity(0.2) : .clear, in: Circle())
             }
             .accessibilityLabel("선택 모드")
-            .accessibilityValue(selectMode ? "켜짐" : "꺼짐")
+            .accessibilityValue(selectMode ? Text("켜짐") : Text("꺼짐"))
             .accessibilityIdentifier("bar.selectMode")
 
             Divider().frame(height: 24)
@@ -35,7 +35,7 @@ struct ActionBar: View {
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
     }
 
-    private func button(_ title: String, systemImage: String, id: String, action: @escaping () -> Void) -> some View {
+    private func button(_ title: LocalizedStringKey, systemImage: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage).frame(width: 44, height: 44)
         }

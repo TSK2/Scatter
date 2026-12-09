@@ -11,14 +11,15 @@ extension BoardView {
 
     /// 드래그 중인 노트의 이동량 (캔버스 단위)
     func dragDelta(_ cam: Camera) -> CGSize {
-        guard let drag = noteDrag else { return .zero }
-        return CGSize(width: drag.translation.width / cam.zoom, height: drag.translation.height / cam.zoom)
+        let t = noteDrag?.translation ?? regionDrag?.translation ?? .zero
+        return CGSize(width: t.width / cam.zoom, height: t.height / cam.zoom)
     }
 
     /// 노트 ID → 화면 사각형. 드래그 중인 노트는 끌고 있는 위치에 둔다.
     func screenRects(_ cam: Camera) -> [String: CGRect] {
         let delta = dragDelta(cam)
-        let moving = noteDrag?.ids ?? []
+        // 노트를 끄는 중이면 그 노트들, 배경 영역을 끄는 중이면 영역 안의 노트들이 함께 움직인다
+        let moving = noteDrag?.ids ?? regionDrag?.carrying ?? []
         var result: [String: CGRect] = [:]
         let notes = displayNotes
         result.reserveCapacity(notes.count)
@@ -56,7 +57,7 @@ extension BoardView {
         guard next != document.board else { return }
         next.touch()
         document.board = next
-        undoManager?.setActionName(actionName)
+        undoManager?.setActionName(String(localized: String.LocalizationValue(actionName)))
     }
 
     // MARK: - 노트 만들기 · 편집
@@ -66,7 +67,10 @@ extension BoardView {
         endEditing()
         let p = liveCamera.toCanvas(point, viewSize: viewSize)
         // 커서가 노트 글자 시작 근처에 오도록 살짝 왼쪽 위에 만든다
-        let note = Note(x: (p.x - 10).rounded(), y: (p.y - 14).rounded())
+        var x = (p.x - 10).rounded(), y = (p.y - 14).rounded()
+        if board.settings.gridSnap { x = Board.snap(x); y = Board.snap(y) }
+        let note = Note(x: x, y: y)
+        selectedRegion = nil
         pendingNote = note
         editText = ""
         editingID = note.id
@@ -118,6 +122,7 @@ extension BoardView {
 
     func tapNote(_ id: String) {
         if editingID != nil, editingID != id { endEditing() }
+        selectedRegion = nil
         if Modifiers.shift || Modifiers.command {
             if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
         } else {
@@ -125,9 +130,10 @@ extension BoardView {
         }
     }
 
-    func tapBackground() {
+    func tapBackground(at location: CGPoint) {
         endEditing()
         selection = []
+        selectRegion(at: location)
     }
 
     /// 빈 곳 탭: 0.4초 안에 가까운 곳(24pt)을 한 번 더 누르면 두 번 탭 → 새 노트.
@@ -145,7 +151,7 @@ extension BoardView {
             createNote(atScreen: location)
         } else {
             lastBackgroundTap = BackgroundTap(time: now, location: location)
-            tapBackground()
+            tapBackground(at: location)
         }
     }
 
@@ -155,7 +161,12 @@ extension BoardView {
     }
 
     func deleteSelection() {
-        guard !selection.isEmpty, editingID == nil else { return }
+        guard editingID == nil else { return }
+        if selection.isEmpty, selectedRegion != nil {
+            deleteSelectedRegion()
+            return
+        }
+        guard !selection.isEmpty else { return }
         let ids = selection
         apply("삭제") { $0.deleteNotes(ids) }
         selection = []
@@ -246,7 +257,11 @@ extension BoardView {
         }
 
         let delta = Point(Double(value.translation.width / cam.zoom), Double(value.translation.height / cam.zoom))
-        apply("이동") { $0.moveNotes(drag.ids, by: delta) }
+        let snap = board.settings.gridSnap
+        apply("이동") {
+            $0.moveNotes(drag.ids, by: delta)
+            if snap { $0.snapToGrid(drag.ids) }
+        }
     }
 
     private func toggleLink(_ a: String, _ b: String) {
@@ -327,6 +342,7 @@ extension BoardView {
         let area = Rect(x: min(a.x, b.x), y: min(a.y, b.y), w: abs(b.x - a.x), h: abs(b.y - a.y))
         let ids = board.noteIDs(intersecting: area, height: noteHeight)
         selection = Modifiers.shift ? selection.union(ids) : ids
+        selectedRegion = nil
     }
 
     // MARK: - 확대

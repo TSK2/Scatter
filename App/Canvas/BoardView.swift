@@ -40,6 +40,12 @@ struct BoardView: View {
     @State var lastLongPress: Date?
     /// 같은 클립을 여러 번 붙여넣을 때 조금씩 비켜 놓기 위한 횟수
     @State var pasteCount = 0
+    /// 선택한 배경 영역 (노트 선택과 동시에 쓰지 않는다)
+    @State var selectedRegion: String?
+    @State var regionDrag: RegionDrag?
+    @State var regionResize: RegionResize?
+    @State var searchText = ""
+    @State var showStylePanel = false
     @State var exportFile: ExportFile?
     @State var isExporting = false
 
@@ -70,6 +76,18 @@ struct BoardView: View {
         var id: String
         var startWidth: Double
         var width: Double
+    }
+
+    struct RegionDrag: Equatable {
+        var id: String
+        /// 영역과 함께 움직이는 노트들
+        var carrying: Set<String>
+        var translation: CGSize
+    }
+
+    struct RegionResize: Equatable {
+        var id: String
+        var frame: Rect
     }
 
     struct LinkDrag: Equatable {
@@ -120,14 +138,22 @@ struct BoardView: View {
                 .allowsHitTesting(false)
             #endif
 
+            // 배경 영역: 선택한 영역만 손가락/마우스를 받는다 (나머지 영역 위에서는 화면 이동이 그대로 됨)
             ForEach(board.regions) { region in
-                let r = cam.toScreen(Rect(x: region.x, y: region.y, w: region.w, h: region.h), viewSize: viewSize)
+                let r = displayRect(of: region, cam: cam)
                 if r.intersects(visible) {
-                    RegionView(region: region)
-                        .frame(width: region.w, height: region.h)
+                    let isSelected = selectedRegion == region.id
+                    RegionView(region: region, isSelected: isSelected)
+                        .frame(width: r.width / cam.zoom, height: r.height / cam.zoom)
                         .scaleEffect(cam.zoom, anchor: .topLeading)
                         .offset(x: r.minX, y: r.minY)
-                        .allowsHitTesting(false)
+                        .allowsHitTesting(isSelected)
+                        .gesture(regionDragGesture(region.id))
+                        .simultaneousGesture(
+                            SpatialTapGesture(coordinateSpace: .named(Self.space))
+                                .onEnded { handleBackgroundTap(at: $0.location) }
+                        )
+                        .accessibilityIdentifier("region")
                 }
             }
 
@@ -145,6 +171,7 @@ struct BoardView: View {
             }
 
             selectionHandles(rects)
+            regionHandle(cam)
             overlays(rects)
 
             if displayNotes.isEmpty {
@@ -176,6 +203,8 @@ struct BoardView: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { viewSize = $0 }
         .clipped()
         .toolbar { toolbarContent }
+        .searchable(text: $searchText, prompt: Text("노트 검색"))
+        .onSubmit(of: .search) { selectSearchMatches() }
         .navigationTitle(board.meta.title)
         .focusedSceneValue(\.boardActions, boardActions)
         .fileExporter(
@@ -229,6 +258,11 @@ struct BoardView: View {
                 isSelected: selection.contains(note.id),
                 isDropTarget: isDropTarget
             )
+            .background {
+                if !searchText.isEmpty, searchMatches.contains(note.id) {
+                    RoundedRectangle(cornerRadius: 4).fill(Color.yellow.opacity(0.4)).padding(-3)
+                }
+            }
             .accessibilityIdentifier("note")
             #if os(iOS)
             .hoverEffect(.highlight) // 트랙패드·마우스 포인터
@@ -266,6 +300,23 @@ struct BoardView: View {
                     .accessibilityIdentifier("handle.link")
                     .accessibilityLabel("연결 핸들")
             }
+        }
+    }
+
+    /// 선택한 배경 영역의 오른쪽 아래 크기 핸들
+    @ViewBuilder
+    private func regionHandle(_ cam: Camera) -> some View {
+        if let id = selectedRegion, regionDrag == nil, let region = board.region(id: id) {
+            let r = displayRect(of: region, cam: cam)
+            Image(systemName: "arrow.up.left.and.arrow.down.right.circle.fill")
+                .font(.system(size: 20))
+                .foregroundStyle(.white, Color.accentColor)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .position(x: r.maxX, y: r.maxY)
+                .gesture(regionResizeGesture(id))
+                .accessibilityIdentifier("handle.regionResize")
+                .accessibilityLabel("배경 영역 크기")
         }
     }
 
@@ -317,9 +368,29 @@ struct BoardView: View {
 
             Button("삭제", systemImage: "trash") { deleteSelection() }
                 .keyboardShortcut(.delete, modifiers: [])
-                .disabled(selection.isEmpty || editingID != nil)
+                .disabled((selection.isEmpty && selectedRegion == nil) || editingID != nil)
 
             editMenu
+            arrangeMenu
+
+            Button("스타일", systemImage: "paintpalette") { showStylePanel.toggle() }
+                .disabled(styleTarget == nil)
+                .accessibilityIdentifier("button.style")
+                .popover(isPresented: $showStylePanel) {
+                    if let target = styleTarget {
+                        StylePanel(
+                            target: target,
+                            presets: board.presetNames,
+                            onOverride: applyStyle,
+                            onApplyPreset: applyPreset,
+                            onSavePreset: savePreset,
+                            onDeletePreset: deletePreset,
+                            onRegionColor: setRegionColor,
+                            onRegionTitle: setRegionTitle,
+                            onDeleteRegion: deleteSelectedRegion
+                        )
+                    }
+                }
 
             Text("\(Int((liveCamera.zoom * 100).rounded()))%")
                 .monospacedDigit()
@@ -339,6 +410,10 @@ struct BoardView: View {
             Menu("내보내기", systemImage: "square.and.arrow.up") {
                 Button("PNG 이미지") { exportPNG() }
                 Button("SVG 벡터") { exportSVG() }
+                Button("PDF 문서") { exportPDF() }
+                Divider()
+                Button("Markdown 개요") { exportMarkdown() }
+                Button("OPML 개요") { exportOPML() }
             }
             .disabled(board.notes.isEmpty)
         }
@@ -371,6 +446,35 @@ struct BoardView: View {
         .accessibilityIdentifier("menu.edit")
     }
 
+    /// 정렬·분배·쌓기·배경 영역·격자
+    private var arrangeMenu: some View {
+        Menu("정렬", systemImage: "align.horizontal.left") {
+            Section("정렬") {
+                Button("왼쪽", systemImage: "align.horizontal.left") { align(.left) }
+                Button("가로 가운데", systemImage: "align.horizontal.center") { align(.centerX) }
+                Button("오른쪽", systemImage: "align.horizontal.right") { align(.right) }
+                Button("위", systemImage: "align.vertical.top") { align(.top) }
+                Button("세로 가운데", systemImage: "align.vertical.center") { align(.centerY) }
+                Button("아래", systemImage: "align.vertical.bottom") { align(.bottom) }
+            }
+            .disabled(selection.count < 2)
+            Section("배치") {
+                Button("가로로 균등 분배", systemImage: "distribute.horizontal.center") { distribute(.horizontal) }
+                    .disabled(selection.count < 3)
+                Button("세로로 균등 분배", systemImage: "distribute.vertical.center") { distribute(.vertical) }
+                    .disabled(selection.count < 3)
+                Button("쌓기", systemImage: "square.stack") { stackSelection() }
+                    .disabled(selection.count < 2)
+            }
+            Section {
+                Button("배경 영역 만들기", systemImage: "rectangle.dashed.and.paperclip") { makeRegionFromSelection() }
+                    .disabled(selection.isEmpty)
+                Toggle("격자에 맞추기", systemImage: "grid", isOn: Binding(get: { board.settings.gridSnap }, set: { _ in toggleGrid() }))
+            }
+        }
+        .accessibilityIdentifier("menu.arrange")
+    }
+
     /// 메뉴 막대 명령에 넘겨줄 동작들
     private var boardActions: BoardActions {
         BoardActions(
@@ -387,8 +491,17 @@ struct BoardView: View {
             setLinkKind: { setLinkStyle(kind: $0) },
             setArrow: { setLinkStyle(arrow: $0) },
             nudge: { nudgeSelection(dx: $0, dy: $1) },
+            align: align,
+            distribute: distribute,
+            stack: stackSelection,
+            makeRegion: makeRegionFromSelection,
+            gridOn: board.settings.gridSnap,
+            toggleGrid: toggleGrid,
             exportPNG: exportPNG,
-            exportSVG: exportSVG
+            exportSVG: exportSVG,
+            exportPDF: exportPDF,
+            exportMarkdown: exportMarkdown,
+            exportOPML: exportOPML
         )
     }
 }
