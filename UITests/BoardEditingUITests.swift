@@ -692,8 +692,9 @@ final class BoardEditingUITests: XCTestCase {
             ("기말 과제 계획", CGVector(dx: 0.38, dy: 0.12)),
             ("자료 조사", CGVector(dx: 0.12, dy: 0.26)),
             ("질문: 분량은 몇 쪽?", CGVector(dx: 0.62, dy: 0.26)),
-            ("금요일 마감", CGVector(dx: 0.12, dy: 0.40)),
-            ("초안 쓰기", CGVector(dx: 0.62, dy: 0.40)),
+            // 키보드 위 막대 높이만큼 위쪽에 둔다
+            ("금요일 마감", CGVector(dx: 0.12, dy: 0.34)),
+            ("초안 쓰기", CGVector(dx: 0.62, dy: 0.34)),
         ])
         for child in ["자료 조사", "질문: 분량은 몇 쪽?", "초안 쓰기"] {
             app.staticTexts[child].firstMatch.press(forDuration: 0.2, thenDragTo: app.staticTexts["기말 과제 계획"].firstMatch)
@@ -746,6 +747,12 @@ final class BoardEditingUITests: XCTestCase {
         shot("08b-연결선-막대")
         app.buttons["linkbar.close"].firstMatch.tap()
 
+        // 노트를 고르면 동작 바에 영역으로 묶기
+        app.staticTexts["자료 조사"].firstMatch.tap()
+        _ = app.buttons["bar.group"].waitForExistence(timeout: 2)
+        shot("08c-노트-선택-영역으로-묶기")
+        tapEmpty(app)
+
         // 연결 그리기 모드
         app.buttons["bar.connectMode"].tap()
         shot("09-연결-그리기-모드")
@@ -759,7 +766,22 @@ final class BoardEditingUITests: XCTestCase {
         closePopover(app); tapEmpty(app)
         app.buttons["내보내기"].firstMatch.tap()
         shot("12-내보내기-메뉴")
-        closePopover(app)
+        let md = app.buttons["Markdown 개요…"].firstMatch
+        if md.exists {
+            md.tap()
+            _ = app.descendants(matching: .any)["outline.row"].firstMatch.waitForExistence(timeout: 3)
+            shot("13-개요-미리보기")
+            app.buttons["닫기"].firstMatch.tap()
+        } else {
+            closePopover(app)
+        }
+
+        // 편집 중 키보드 위 막대
+        createNote(app, at: CGVector(dx: 0.72, dy: 0.12))
+        _ = app.buttons["kb.bold"].waitForExistence(timeout: 3)
+        editor(app).typeText("새 아이디어")
+        shot("14-편집-키보드-막대")
+        tapEmpty(app)
     }
 
     // MARK: - 테스트 문서 정리
