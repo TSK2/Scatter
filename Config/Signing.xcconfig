@@ -1,0 +1,12 @@
+// Scatter 서명 설정
+//
+// 직접 빌드해서 내 아이패드에 설치하려면 이 파일은 그대로 두고,
+// 같은 폴더에 Signing.local.xcconfig 를 만들어 아래 두 줄을 내 값으로 적으세요. (그 파일은 git 에 올라가지 않음)
+//
+//   DEVELOPMENT_TEAM = ABCDE12345        // Xcode > Settings > Accounts 에서 내 Apple ID 팀 ID
+//   SCATTER_BUNDLE_PREFIX = com.내아이디  // 다른 사람과 겹치지 않는 이름 (예: com.hong)
+
+DEVELOPMENT_TEAM = JSV46UQZ5W
+SCATTER_BUNDLE_PREFIX = com.tsk2
+
+#include? "Signing.local.xcconfig"

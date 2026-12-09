@@ -27,3 +27,6 @@ Packages/*/.build/
 .env.*
 *.p12
 *.mobileprovision
+
+# 직접 빌드할 때 내 서명 값 (Config/Signing.xcconfig 참고)
+Config/Signing.local.xcconfig
