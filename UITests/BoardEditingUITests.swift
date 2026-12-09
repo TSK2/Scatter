@@ -965,6 +965,7 @@ final class BoardEditingUITests: XCTestCase {
     @MainActor
     func test정리_무제_문서_모두_삭제() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["SCATTER_CLEANUP"] == "1", "정리할 때만 실행")
+        XCUIDevice.shared.orientation = .landscapeLeft // 세로면 문서 화면 배치가 달라 "선택" 버튼이 없다
         let app = XCUIApplication()
         app.launch()
         let back = app.buttons["BackButton"].firstMatch
@@ -978,7 +979,13 @@ final class BoardEditingUITests: XCTestCase {
                 print("SCATTER-CLEANUP \(place): 0")
                 return
             }
-            app.buttons["선택"].firstMatch.tap()
+            let select = app.buttons["선택"].firstMatch
+            // 문서 화면이 좁게 뜨면 "선택"이 "더 보기" 메뉴 안에 들어가 있다
+            if !select.waitForExistence(timeout: 2) {
+                let more = app.buttons["OverflowBarButtonItem"].firstMatch
+                if more.exists { more.tap() }
+            }
+            select.tap()
             for cell in untitled.allElementsBoundByIndex { cell.tap() }
             app.buttons.matching(NSPredicate(format: "label IN %@", ["삭제", "Delete"])).firstMatch.tap()
             sleep(2)
