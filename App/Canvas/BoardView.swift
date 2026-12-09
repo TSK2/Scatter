@@ -23,6 +23,7 @@ struct BoardView: View {
     /// 연결을 몇 번 만들어 봤는지: 처음 몇 번만 "끌어서 잇기"·"선을 누르면…" 안내를 보여 준다
     @AppStorage("scatter.linksMade") var linksMade = 0
     @Environment(\.undoManager) var undoManager
+    @Environment(\.colorScheme) var systemScheme
 
     @State var camera = Camera()
     @State var viewSize: CGSize = .zero
@@ -129,6 +130,15 @@ struct BoardView: View {
     /// 화면 제목·내보내기 제목: 파일 이름이 있으면 파일 이름 (보드 안 제목은 새 문서에서 "제목 없음"이라 헷갈림)
     var documentTitle: String { fileName ?? board.meta.title }
 
+    /// 보드 배경색 (없으면 시스템 기본)
+    var boardBackground: AnyShapeStyle {
+        board.settings.background.flatMap { Color(hex: $0) }.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.background)
+    }
+    var boardScheme: ColorScheme {
+        guard let hex = board.settings.background, let light = Color.isLight(hex: hex) else { return systemScheme }
+        return light ? .light : .dark
+    }
+
     /// 화면에 그릴 노트: 문서의 노트 + 조절 중인 너비 + 새로 만드는 중인 노트
     var displayNotes: [Note] {
         var notes = board.notes
@@ -162,7 +172,11 @@ struct BoardView: View {
         let visible = CGRect(origin: .zero, size: viewSize).insetBy(dx: -200, dy: -200)
         let dropTarget = currentDropTarget(cam)
 
-        chrome(canvasStack(cam: cam, rects: rects, visible: visible, dropTarget: dropTarget))
+        chrome(
+            canvasStack(cam: cam, rects: rects, visible: visible, dropTarget: dropTarget)
+                // 보드 배경색이 밝은지 어두운지에 맞춰 기본 글자·선 색이 바뀌게 (툴바는 시스템 그대로)
+                .environment(\.colorScheme, boardScheme)
+        )
         .coordinateSpace(.named(Self.space))
         .simultaneousGesture(zoomGesture)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { new in
@@ -178,9 +192,8 @@ struct BoardView: View {
         // 주의: toolbar 는 inspector 뒤에 붙여야 보드 화면 툴바로 남는다 (앞에 붙이면 툴바가 사라짐)
         .inspector(isPresented: $showStylePanel) {
             Group {
-                if let target = styleTarget {
                     StylePanel(
-                        target: target,
+                        target: styleTarget ?? .board(board.settings),
                         presets: board.presetNames,
                         onOverride: applyStyle,
                         onApplyPreset: applyPreset,
@@ -189,17 +202,11 @@ struct BoardView: View {
                         onLinkStyle: applyLinkStyle,
                         onRegionColor: setRegionColor,
                         onRegionTitle: setRegionTitle,
-                        onDeleteRegion: deleteSelectedRegion
+                        onDeleteRegion: deleteSelectedRegion,
+                        onBackground: { hex in apply("배경색") { $0.settings.background = hex } },
+                        onPattern: { p in apply("배경 무늬") { $0.settings.pattern = p == .none ? nil : p } }
                     )
-                    .id(selectedRegion ?? "notes")
-                } else {
-                    ContentUnavailableView {
-                        Label("고른 노트가 없어요", systemImage: "paintpalette")
-                    } description: {
-                        Text("노트나 배경 영역을 누르면 여기서 색과 모양을 바꿀 수 있어요. 연결선은 선을 직접 누르세요.")
-                    }
-                    .accessibilityIdentifier("panel.style.empty")
-                }
+                    .id(selectedRegion ?? (styleTarget == nil ? "board" : "notes"))
             }
             .inspectorColumnWidth(min: 300, ideal: 340, max: 420)
         }
@@ -321,7 +328,7 @@ struct BoardView: View {
 
             #if DEBUG
             // UI 테스트용: 실행 취소 기록 상태 (화면에는 안 보임)
-            Text(verbatim: "undo=\(undoManager?.undoActionName ?? "nil")|can=\(undoManager?.canUndo == true)|links=\(board.links.count)|notes=\(board.notes.count)|images=\(board.assets.count)|border=\(board.notes.last.map { board.resolvedStyle(for: $0).border.rawValue } ?? "-")|size=\(board.notes.last.map { Int(board.resolvedStyle(for: $0).fontSize) } ?? 0)|selLink=\(selectedLink != nil)|panel=\(showStylePanel)|line=\(board.links.first.map { "\($0.kind.rawValue),\($0.isCurved ? "curved" : "straight"),\($0.lineWidth)" } ?? "-")")
+            Text(verbatim: "undo=\(undoManager?.undoActionName ?? "nil")|can=\(undoManager?.canUndo == true)|links=\(board.links.count)|notes=\(board.notes.count)|images=\(board.assets.count)|border=\(board.notes.last.map { board.resolvedStyle(for: $0).border.rawValue } ?? "-")|size=\(board.notes.last.map { Int(board.resolvedStyle(for: $0).fontSize) } ?? 0)|selLink=\(selectedLink != nil)|panel=\(showStylePanel)|bg=\(board.settings.background ?? "-")|pat=\(board.settings.pattern?.rawValue ?? "-")|font=\(board.notes.last.map { board.resolvedStyle(for: $0).font } ?? "-")|text=\(board.notes.last?.text ?? "-")|line=\(board.links.first.map { "\($0.kind.rawValue),\($0.isCurved ? "curved" : "straight"),\($0.lineWidth)" } ?? "-")")
                 .font(.system(size: 1))
                 .opacity(0.01)
                 .allowsHitTesting(false)
@@ -395,7 +402,8 @@ struct BoardView: View {
 
     private var background: some View {
         Rectangle()
-            .fill(.background)
+            .fill(boardBackground)
+            .overlay { BoardPatternLayer(pattern: board.settings.pattern ?? .none, camera: liveCamera) }
             .contentShape(Rectangle())
             .gesture(backgroundDragGesture)
             // 한 번 탭 / 두 번 탭을 직접 구분한다. (SwiftUI의 count: 2 탭 제스처는
@@ -423,6 +431,7 @@ struct BoardView: View {
                     fontSize: CGFloat(style.fontSize),
                     textColorHex: style.textColor,
                     fillHex: style.fill,
+                    fontName: style.font,
                     onCommit: endEditing
                 )
             }

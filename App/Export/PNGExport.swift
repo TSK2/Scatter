@@ -14,8 +14,8 @@ enum PNGExport {
 
         let content = BoardSnapshot(board: board, height: height, origin: origin)
             .frame(width: bounds.w + margin * 2, height: bounds.h + margin * 2)
-            .background(Color.white)
-            .environment(\.colorScheme, .light)
+            .background(board.settings.background.flatMap { Color(hex: $0) } ?? Color.white)
+            .environment(\.colorScheme, board.settings.background.flatMap { Color.isLight(hex: $0) } == false ? .dark : .light)
 
         let renderer = ImageRenderer(content: content)
         renderer.scale = scale
@@ -29,8 +29,8 @@ enum PNGExport {
         let origin = CGPoint(x: -bounds.x + margin, y: -bounds.y + margin)
         let content = BoardSnapshot(board: board, height: height, origin: origin)
             .frame(width: bounds.w + margin * 2, height: bounds.h + margin * 2)
-            .background(Color.white)
-            .environment(\.colorScheme, .light)
+            .background(board.settings.background.flatMap { Color(hex: $0) } ?? Color.white)
+            .environment(\.colorScheme, board.settings.background.flatMap { Color.isLight(hex: $0) } == false ? .dark : .light)
 
         let data = NSMutableData()
         ImageRenderer(content: content).render { size, draw in
