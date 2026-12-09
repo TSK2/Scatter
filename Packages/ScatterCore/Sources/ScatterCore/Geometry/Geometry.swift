@@ -84,6 +84,44 @@ public enum LinkGeometry {
         return Point(mx - dy * bend, my + dx * bend)
     }
 
+    /// 점 `p` 에서 연결선(직선 또는 곡선)까지의 가장 가까운 거리.
+    public static func distance(from p: Point, start: Point, end: Point, curved: Bool) -> Double {
+        if !curved { return distanceToSegment(p, start, end) }
+        // 2차 베지어를 짧은 선분 24개로 나눠 잰다 (탭 판정에는 충분히 정확)
+        let c = curveControl(start: start, end: end)
+        var best = Double.infinity
+        var prev = start
+        for i in 1...24 {
+            let t = Double(i) / 24, u = 1 - t
+            let q = Point(u * u * start.x + 2 * u * t * c.x + t * t * end.x,
+                          u * u * start.y + 2 * u * t * c.y + t * t * end.y)
+            best = min(best, distanceToSegment(p, prev, q))
+            prev = q
+        }
+        return best
+    }
+
+    /// `p` 에서 `tolerance` 안에 있는 연결선 중 가장 가까운 것의 ID. 노트 사각형은 `rects`(노트 ID → 사각형).
+    public static func hitLink(at p: Point, links: [Link], rects: [String: Rect], tolerance: Double) -> String? {
+        var best: (id: String, d: Double)?
+        for link in links {
+            guard let a = rects[link.from], let b = rects[link.to],
+                  let seg = segment(from: a, to: b) else { continue }
+            let d = distance(from: p, start: seg.start, end: seg.end, curved: link.isCurved)
+            if d <= tolerance, d < (best?.d ?? .infinity) { best = (link.id, d) }
+        }
+        return best?.id
+    }
+
+    static func distanceToSegment(_ p: Point, _ a: Point, _ b: Point) -> Double {
+        let dx = b.x - a.x, dy = b.y - a.y
+        let len2 = dx * dx + dy * dy
+        var t = len2 == 0 ? 0 : ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2
+        t = max(0, min(1, t))
+        let qx = a.x + t * dx - p.x, qy = a.y + t * dy - p.y
+        return (qx * qx + qy * qy).squareRoot()
+    }
+
     /// 선분 끝(`tip`)에 그릴 화살촉의 두 날개 끝점.
     public static func arrowHead(tip: Point, from tail: Point, length: Double = 9, spread: Double = 0.45)
         -> (Point, Point)
