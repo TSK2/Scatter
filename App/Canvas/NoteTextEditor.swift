@@ -33,6 +33,7 @@ extension NoteTextEditor: UIViewRepresentable {
         view.textColor = UIColor(Color.noteText(textColorHex, fill: fillHex))
         view.text = text
         view.accessibilityIdentifier = "note.editor"
+        view.inputAccessoryView = Self.formatBar(commit: { context.coordinator.parent.onCommit() })
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let coordinator = context.coordinator
         EditorBridge.shared.wrapSelection = { [weak view] marker in
@@ -46,6 +47,29 @@ extension NoteTextEditor: UIViewRepresentable {
         }
         Task { @MainActor in view.becomeFirstResponder() }
         return view
+    }
+
+    /// 키보드 위 막대: 굵게 · 기울임 · 취소선 · 완료 (하드웨어 키보드가 없을 때도 꾸밀 수 있게)
+    @MainActor
+    static func formatBar(commit: @escaping () -> Void) -> UIToolbar {
+        let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
+        func item(_ symbol: String, _ label: String, _ id: String, _ action: @escaping @MainActor () -> Void) -> UIBarButtonItem {
+            let b = UIBarButtonItem(image: UIImage(systemName: symbol), primaryAction: UIAction { _ in MainActor.assumeIsolated { action() } })
+            b.accessibilityLabel = label
+            b.accessibilityIdentifier = id
+            return b
+        }
+        let done = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { _ in commit() })
+        done.accessibilityIdentifier = "kb.done"
+        bar.items = [
+            item("bold", String(localized: "굵게"), "kb.bold") { EditorBridge.shared.bold() },
+            item("italic", String(localized: "기울임"), "kb.italic") { EditorBridge.shared.italic() },
+            item("strikethrough", String(localized: "취소선"), "kb.strike") { EditorBridge.shared.strikethrough() },
+            .flexibleSpace(),
+            done,
+        ]
+        bar.sizeToFit()
+        return bar
     }
 
     func updateUIView(_ view: EditorTextView, context: Context) {
