@@ -1681,6 +1681,136 @@
           }
         }
       }
+    },
+    "세로로 붙여 쌓기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stack Vertically"
+          }
+        }
+      }
+    },
+    "목차로 (Markdown)…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As Outline (Markdown)…"
+          }
+        }
+      }
+    },
+    "목차로 (OPML)…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As Outline (OPML)…"
+          }
+        }
+      }
+    },
+    "목차로 내보내기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export as Outline"
+          }
+        }
+      }
+    },
+    "목차 미리보기 — %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outline Preview — %@"
+          }
+        }
+      }
+    },
+    "배경 영역을 장으로 나누기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make Background Areas into Chapters"
+          }
+        }
+      }
+    },
+    "글자 없는 이미지 노트 넣기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include Image-Only Notes"
+          }
+        }
+      }
+    },
+    "기타": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other"
+          }
+        }
+      }
+    },
+    "기본 색": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default Color"
+          }
+        }
+      }
+    },
+    "연결했어요 · 선을 누르면 모양을 바꿀 수 있어요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected · Tap the line to change its style"
+          }
+        }
+      }
+    },
+    "배경 영역 하나가 장(##) 하나가 돼요. 장 안에서는 연결선으로 이어진 노트끼리 묶이고, 묶음의 맨 위 노트(스타일 프리셋이 있으면 그 노트)가 항목이 되며, 연결을 따라 가까운 노트가 아래 단계가 돼요. 같은 단계는 위→아래, 왼쪽→오른쪽 순서예요. 영역 밖 노트는 '기타'에 들어가요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each background area becomes a chapter (##). Within a chapter, connected notes form a group: the top note (or the one with a style preset) becomes the item, and notes reached through connections become lower levels. Siblings go top to bottom, then left to right. Notes outside any area go under 'Other'."
+          }
+        }
+      }
+    },
+    "목차로 내보내기 (Markdown)…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export as Outline (Markdown)…"
+          }
+        }
+      }
+    },
+    "목차로 내보내기 (OPML)…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export as Outline (OPML)…"
+          }
+        }
+      }
     }
   }
 }
