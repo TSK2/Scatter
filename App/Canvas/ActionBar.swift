@@ -41,6 +41,8 @@ struct ActionBar: View {
             button("영역으로 묶기", caption: "영역으로 묶기", systemImage: "square.dashed.inset.filled",
                    id: "bar.group", action: onGroup)
                 .disabled(!canGroup)
+                // 꺼져 있어도 자리와 모양은 보이게 (다크 모드에서 거의 안 보였음)
+                .foregroundStyle(canGroup ? Color.accentColor : Color.secondary.opacity(0.6))
 
             Divider().frame(height: 24)
 
